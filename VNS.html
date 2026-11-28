@@ -1322,6 +1322,7 @@ body.theme-paper .aboutUpdated{color:#8a7c62;border-left-color:#d5c9b0}
   <button class="editOnly" id="btnSave">💾 导出</button>
   <button class="editOnly" id="btnVideoExport" style="background:#2a1010;border-color:#ff6b6b;color:#ffb4b4">🎬 导出视频</button>
   <button class="editOnly" id="btnGameExport" style="background:#10241a;border-color:#7dfba0;color:#cfe8d4">🎮 导出游戏</button>
+  <button class="editOnly" id="btnMultiExport" style="background:#1a1430;border-color:#b48cff;color:#e2d0ff">📦 多端</button>
   <button class="editOnly" id="btnLoad">📂 导入</button>
   <button class="editOnly" id="btnSettings" title="设置">⚙</button>
   <button class="editOnly" id="btnTutorial" style="background:#25304a;border-color:#5b8cff;color:#cfe0ff">🎓</button>
@@ -1678,7 +1679,7 @@ body.theme-paper .aboutUpdated{color:#8a7c62;border-left-color:#d5c9b0}
       <div class="aboutTitle" id="aboutTitle">✦ 关于作者</div>
       <div class="aboutRow"><span>作者</span><b>@Teasssss</b></div>
       <div class="aboutRow"><span>辅助制作工具</span><b>Deepseek</b></div>
-      <div class="aboutRow"><span>版本</span><b class="aboutVer" id="aboutVer" title="多戳几下看看……">v7.3.1</b><span class="aboutUpdated" id="aboutUpdated">2026-11-12 更新</span></div>
+      <div class="aboutRow"><span>版本</span><b class="aboutVer" id="aboutVer" title="多戳几下看看……">v7.4</b><span class="aboutUpdated" id="aboutUpdated">2026-11-12 更新</span></div>
       <div class="aboutQuote">“每一个像素，都是你亲手写下的世界。”<br>—— 把故事讲出来的人，永远是作者。</div>
       <div class="aboutBtns">
         <button id="eggCat">🐱 摸一下</button>
@@ -1953,6 +1954,22 @@ button{ background:#0d0d18; border-color:#4a4a80; color:#e8e8f4; }</div>
     <div class="clearRow"><input type="checkbox" id="clearAudioChk"><span>清除全部音频</span></div>
   </div>
   <div class="sheetFoot"><button id="clearCancel">取消</button><button class="danger" id="clearOk">确认清除</button></div>
+</div></div>
+
+<div class="sheet" id="multiModal" hidden><div class="sheetCard" style="width:min(560px,94vw)">
+  <div class="sheetTitle">📦 导出多端</div>
+  <div class="sheetBody">
+    <div class="hintTip" style="margin:0">手机版是 PWA 安装包（传到任意静态站点，用手机浏览器"添加到主屏幕"）；桌面版是可直接打包成 exe 的工程（需要 Node.js）。</div>
+    <label>应用名称<input type="text" id="multiTitle" placeholder="默认用工程名"></label>
+    <label>图标（可选）<div class="fileRow"><button id="multiIconBtn">选择图片</button><span id="multiIconStatus" class="fileStatus">未选择（自动生成首字图标）</span></div></label>
+    <div class="thumbPreview" id="multiIconPreview" hidden style="width:92px;height:92px;background-size:contain;background-position:center"></div>
+    <div class="hintTip" id="multiHint" style="margin:0"></div>
+  </div>
+  <div class="sheetFoot">
+    <button id="multiCancel">取消</button>
+    <button id="multiDesktop" style="border-color:#7fd0ff;color:#cfe6ff">🖥 桌面工程 .zip</button>
+    <button class="primary" id="multiPwa">📱 手机版 .zip</button>
+  </div>
 </div></div>
 
 <div class="sheet" id="exportModal" hidden><div class="sheetCard">
@@ -8435,7 +8452,13 @@ safeBind('#featureToggle', () => {
 });
 
 const CHANGELOG = [
-  { version: 'v7.3', date: '2026-11-22', title: '分支不再“串场” + 保存提醒 (ง •̀_•́)ง', current: true, items: [
+  { version: 'v7.4', date: '2026-11-28', title: '作品可以导出成手机版和桌面版啦 ✧٩(ˊωˋ*)و✧', current: true, items: [
+    { tag: 'add', text: '📦 顶栏新增「📦 多端」：把做好的游戏导出成手机版 / 桌面版，标题和图标都能自己定' },
+    { tag: 'add', text: '📱 手机版：生成 PWA 包，传到任意静态站点后，手机浏览器「添加到主屏幕」就是独立图标，全屏、可离线' },
+    { tag: 'add', text: '🖥 桌面版：生成打包工程，双击 build.ps1 就出绿色版 exe（窗口标题、图标、版本信息都已写好）' },
+    { tag: 'add', text: '🖼 图标不传也行，会按标题首字自动生成一张像素风图标' },
+  ]},
+  { version: 'v7.3', date: '2026-11-22', title: '分支不再“串场” + 保存提醒 (ง •̀_•́)ง', items: [
     { tag: 'fix', text: '🔀 修好选完选项把后面所有剧情都演一遍的问题：剧情走到下一个 ::标签 就停，不再自动滑进别的分支（设置里可关）' },
     { tag: 'fix', text: '🔗 选项指向的标签不存在时不再静默往下播，会停下并明确提示' },
     { tag: 'fix', text: '🖥 桌面版自动备份不存素材：改用 app:// 运行，IndexedDB 恢复正常（之前 file:// 下被禁用，只能退回 5MB 的 localStorage）' },
@@ -10345,6 +10368,263 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveA
 let backupDebounce = null;
 scriptInput.addEventListener('input', () => { clearTimeout(backupDebounce); backupDebounce = setTimeout(saveAutoBackup, 5000); });
 
+
+
+/* ===== v7.4 多端导出：手机 PWA 包 / 桌面打包工程 ===== */
+const _crcTable = (() => {
+  const tb = new Uint32Array(256);
+  for (let n = 0; n < 256; n++){ let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; tb[n] = c >>> 0; }
+  return tb;
+})();
+function _crc32(u8){ let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = _crcTable[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function _zip(files){
+  const enc = new TextEncoder();
+  const parts = [], central = [];
+  let offset = 0;
+  files.forEach(f => {
+    const name = enc.encode(f.name);
+    const data = f.data;
+    const crc = _crc32(data);
+    const local = new Uint8Array(30 + name.length);
+    const dv = new DataView(local.buffer);
+    dv.setUint32(0, 0x04034b50, true); dv.setUint16(4, 20, true); dv.setUint16(6, 0, true);
+    dv.setUint16(8, 0, true); dv.setUint16(10, 0, true); dv.setUint16(12, 0, true);
+    dv.setUint32(14, crc, true); dv.setUint32(18, data.length, true); dv.setUint32(22, data.length, true);
+    dv.setUint16(26, name.length, true); dv.setUint16(28, 0, true);
+    local.set(name, 30);
+    parts.push(local, data);
+    const cen = new Uint8Array(46 + name.length);
+    const dv2 = new DataView(cen.buffer);
+    dv2.setUint32(0, 0x02014b50, true); dv2.setUint16(4, 20, true); dv2.setUint16(6, 20, true);
+    dv2.setUint16(8, 0, true); dv2.setUint16(10, 0, true); dv2.setUint16(12, 0, true); dv2.setUint16(14, 0, true);
+    dv2.setUint32(16, crc, true); dv2.setUint32(20, data.length, true); dv2.setUint32(24, data.length, true);
+    dv2.setUint16(28, name.length, true); dv2.setUint16(30, 0, true); dv2.setUint16(32, 0, true);
+    dv2.setUint16(34, 0, true); dv2.setUint16(36, 0, true); dv2.setUint32(38, 0, true);
+    dv2.setUint32(42, offset, true);
+    cen.set(name, 46);
+    central.push(cen);
+    offset += local.length + data.length;
+  });
+  const cenSize = central.reduce((s, c) => s + c.length, 0);
+  const eocd = new Uint8Array(22);
+  const dv3 = new DataView(eocd.buffer);
+  dv3.setUint32(0, 0x06054b50, true);
+  dv3.setUint16(8, files.length, true); dv3.setUint16(10, files.length, true);
+  dv3.setUint32(12, cenSize, true); dv3.setUint32(16, offset, true);
+  return new Blob(parts.concat(central, [eocd]), { type: 'application/zip' });
+}
+function _u8(str){ return new TextEncoder().encode(str); }
+function _downloadBlob(blob, name){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function _loadImg(url){
+  return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; });
+}
+async function _makeIconPng(size, title, srcUrl){
+  const cv = document.createElement('canvas'); cv.width = cv.height = size;
+  const x = cv.getContext('2d');
+  if (srcUrl){
+    const im = await _loadImg(srcUrl);
+    const s = Math.max(size / im.width, size / im.height);
+    const w = im.width * s, h = im.height * s;
+    x.drawImage(im, (size - w) / 2, (size - h) / 2, w, h);
+  } else {
+    x.fillStyle = '#0a0a0e'; x.fillRect(0, 0, size, size);
+    x.strokeStyle = '#2a2a3a'; x.lineWidth = Math.max(2, size * 0.03); x.strokeRect(x.lineWidth, x.lineWidth, size - x.lineWidth * 2, size - x.lineWidth * 2);
+    const ch = (title || 'V').trim().charAt(0) || 'V';
+    x.fillStyle = '#7dfba0'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = 'bold ' + Math.round(size * 0.58) + 'px "Microsoft YaHei",system-ui,sans-serif';
+    x.fillText(ch, size / 2, size * 0.54);
+  }
+  const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+  return new Uint8Array(await blob.arrayBuffer());
+}
+function _pngToIco(png, size){
+  const head = new Uint8Array(6);
+  const hd = new DataView(head.buffer); hd.setUint16(2, 1, true); hd.setUint16(4, 1, true);
+  const ent = new Uint8Array(16);
+  const ed = new DataView(ent.buffer);
+  ent[0] = size >= 256 ? 0 : size; ent[1] = size >= 256 ? 0 : size;
+  ed.setUint16(4, 1, true); ed.setUint16(6, 32, true); ed.setUint32(8, png.length, true); ed.setUint32(12, 22, true);
+  const out = new Uint8Array(22 + png.length);
+  out.set(head, 0); out.set(ent, 6); out.set(png, 22);
+  return out;
+}
+function _multiTitle(){
+  const el = document.getElementById('multiTitle');
+  const v = (el && el.value || '').trim();
+  return v || (projectName || '我的视觉小说');
+}
+function _pwaHtml(gameHtml, title, themeColor){
+  const link = '<link rel="manifest" href="manifest.webmanifest">' +
+    '<meta name="theme-color" content="' + themeColor + '">' +
+    '<meta name="apple-mobile-web-app-capable" content="yes">' +
+    '<meta name="apple-mobile-web-app-status-bar-style" content="black">' +
+    '<meta name="apple-mobile-web-app-title" content="' + title.replace(/"/g, '&quot;') + '">' +
+    '<link rel="apple-touch-icon" href="icon-192.png">';
+  const sw = '<script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})})}</scr' + 'ipt>';
+  let out = gameHtml;
+  const headClose = '</he' + 'ad>';
+  if (out.indexOf(headClose) >= 0) out = out.replace(headClose, link + headClose);
+  const bodyClose = '</bo' + 'dy>';
+  if (out.indexOf(bodyClose) >= 0) out = out.replace(bodyClose, sw + bodyClose);
+  else out += sw;
+  return out;
+}
+function _swJs(){
+  return 'const CACHE = "vns-pwa-v1";\n' +
+  'self.addEventListener("install", function(e){ e.waitUntil(caches.open(CACHE).then(function(c){ return c.addAll(["./","index.html","manifest.webmanifest","icon-192.png","icon-512.png"]); }).then(function(){ return self.skipWaiting(); })); });\n' +
+  'self.addEventListener("activate", function(e){ e.waitUntil(caches.keys().then(function(ks){ return Promise.all(ks.filter(function(k){ return k !== CACHE; }).map(function(k){ return caches.delete(k); })); }).then(function(){ return self.clients.claim(); })); });\n' +
+  'self.addEventListener("fetch", function(e){ if (e.request.method !== "GET") return; e.respondWith(caches.match(e.request).then(function(r){ return r || fetch(e.request).then(function(res){ var cp = res.clone(); caches.open(CACHE).then(function(c){ c.put(e.request, cp); }); return res; }).catch(function(){ return caches.match("index.html"); }); })); });\n';
+}
+function _desktopMainJs(){
+  return 'const { app, BrowserWindow } = require("electron");\n' +
+  'const path = require("path");\n' +
+  'function create(){\n' +
+  '  const win = new BrowserWindow({\n' +
+  '    width: 1280, height: 720, minWidth: 800, minHeight: 450,\n' +
+  '    backgroundColor: "#000000", autoHideMenuBar: true, title: ' + JSON.stringify(_multiTitle()) + ',\n' +
+  '    icon: path.join(__dirname, "build", "icon.ico"),\n' +
+  '    webPreferences: { contextIsolation: true, nodeIntegration: false }\n' +
+  '  });\n' +
+  '  win.setMenuBarVisibility(false);\n' +
+  '  win.loadFile("game.html");\n' +
+  '  win.webContents.on("before-input-event", (e, input) => {\n' +
+  '    if (input.key === "F11"){ win.setFullScreen(!win.isFullScreen()); e.preventDefault(); }\n' +
+  '    if (input.key === "Escape" && win.isFullScreen()){ win.setFullScreen(false); }\n' +
+  '  });\n' +
+  '}\n' +
+  'app.whenReady().then(create);\n' +
+  'app.on("window-all-closed", () => app.quit());\n';
+}
+function _desktopAfterPack(){
+  return 'const path = require("path");\n' +
+  'const fs = require("fs");\n' +
+  'exports.default = async function(context){\n' +
+  '  if (context.electronPlatformName !== "win32") return;\n' +
+  '  const rcedit = require("rcedit");\n' +
+  '  const exe = path.join(context.appOutDir, context.packager.appInfo.productFilename + ".exe");\n' +
+  '  if (!fs.existsSync(exe)) return;\n' +
+  '  const icon = path.join(__dirname, "..", "build", "icon.ico");\n' +
+  '  await rcedit(exe, { icon: fs.existsSync(icon) ? icon : undefined, "file-version": "1.0.0.0", "product-version": "1.0.0",\n' +
+  '    "version-string": { FileDescription: ' + JSON.stringify(_multiTitle()) + ', ProductName: ' + JSON.stringify(_multiTitle()) + ' } });\n' +
+  '};\n';
+}
+function _desktopBuildPs1(){
+  return '# 双击本文件（或右键“使用 PowerShell 运行”）即可打包\r\n' +
+  '$ErrorActionPreference = "Stop"\r\n' +
+  'Set-Location $PSScriptRoot\r\n' +
+  '$env:ELECTRON_MIRROR = "https://npmmirror.com/mirrors/electron/"\r\n' +
+  '$env:ELECTRON_BUILDER_BINARIES_MIRROR = "https://npmmirror.com/mirrors/electron-builder-binaries/"\r\n' +
+  'if (-not (Test-Path "node_modules\electron")) { npm install --no-audit --no-fund --registry https://registry.npmmirror.com }\r\n' +
+  'npx electron-builder --win portable\r\n' +
+  'Write-Host ""\r\n' +
+  'Write-Host "打包完成，exe 在 dist 目录里" -ForegroundColor Green\r\n' +
+  'Read-Host "按回车关闭"\r\n';
+}
+let multiIconUrl = null;
+function openMultiExport(){
+  multiIconUrl = null;
+  const m = $('#multiModal'); if (!m) return;
+  $('#multiTitle').value = projectName || '';
+  $('#multiIconStatus').textContent = '未选择（自动生成首字图标）';
+  const pv = $('#multiIconPreview'); pv.hidden = true; pv.style.backgroundImage = '';
+  $('#multiHint').textContent = '';
+  m.hidden = false;
+}
+function closeMultiExport(){ const m = $('#multiModal'); if (m) m.hidden = true; }
+$('#multiCancel').onclick = closeMultiExport;
+$('#multiIconBtn').onclick = () => {
+  pickImage(res => {
+    multiIconUrl = res.url;
+    $('#multiIconStatus').textContent = res.name || '已选择';
+    const pv = $('#multiIconPreview');
+    pv.hidden = false; pv.style.backgroundImage = 'url("' + res.url + '")';
+  });
+};
+$('#multiPwa').onclick = async () => {
+  try {
+    const parsed = parseScript(scriptInput.value);
+    if (!parsed.nodes.length){ alert('剧本是空的'); return; }
+    const title = _multiTitle();
+    closeMultiExport();
+    showToast('正在生成手机版…', 'ok', 1800);
+    const gameHtml = buildPlayerHtml(collectProjectData());
+    const icon192 = await _makeIconPng(192, title, multiIconUrl);
+    const icon512 = await _makeIconPng(512, title, multiIconUrl);
+    const manifest = {
+      name: title, short_name: title, start_url: './index.html', scope: './',
+      display: 'fullscreen', orientation: 'landscape',
+      background_color: '#000000', theme_color: '#0a0a0e',
+      icons: [
+        { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
+        { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+      ]
+    };
+    const readme = 'VNS Studio · 手机版（PWA）\r\n\r\n' +
+      '1) 把整个文件夹上传到任意静态托管（GitHub Pages / Vercel / 自己的服务器都行，必须是 https）\r\n' +
+      '2) 手机浏览器打开首页\r\n' +
+      '3) 安卓 Chrome：菜单 → “添加到主屏幕”；iOS Safari：分享 → “添加到主屏幕”\r\n' +
+      '4) 桌面出现图标，全屏运行，可离线\r\n\r\n' +
+      '注意：存档保存在手机浏览器里，清除网站数据会丢失。\r\n';
+    const zip = _zip([
+      { name: 'index.html', data: _u8(_pwaHtml(gameHtml, title, '#0a0a0e')) },
+      { name: 'manifest.webmanifest', data: _u8(JSON.stringify(manifest, null, 2)) },
+      { name: 'sw.js', data: _u8(_swJs()) },
+      { name: 'icon-192.png', data: icon192 },
+      { name: 'icon-512.png', data: icon512 },
+      { name: 'README.txt', data: _u8(readme) }
+    ]);
+    _downloadBlob(zip, safeFileName(title) + '-手机版.zip');
+    showToast('手机版已生成（解压后上传即可）', 'ok', 3600);
+  } catch(e){ alert('生成失败：' + e.message); }
+};
+$('#multiDesktop').onclick = async () => {
+  try {
+    const parsed = parseScript(scriptInput.value);
+    if (!parsed.nodes.length){ alert('剧本是空的'); return; }
+    const title = _multiTitle();
+    closeMultiExport();
+    showToast('正在生成桌面工程…', 'ok', 1800);
+    const gameHtml = buildPlayerHtml(collectProjectData());
+    const icon256 = await _makeIconPng(256, title, multiIconUrl);
+    const ico = _pngToIco(icon256, 256);
+    const slug = safeFileName(title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'vns-game';
+    const pkg = {
+      name: slug, productName: title, version: '1.0.0', description: title,
+      main: 'main.js',
+      scripts: { dist: 'electron-builder --win portable' },
+      devDependencies: { electron: '^33.2.1', 'electron-builder': '^25.1.8', rcedit: '^4.0.1' },
+      build: {
+        appId: 'com.vns.game.' + slug, productName: title,
+        directories: { output: 'dist', buildResources: 'build' },
+        files: ['main.js', 'game.html', 'build/icon.ico'],
+        afterPack: 'scripts/afterPack.js',
+        win: { signAndEditExecutable: false, target: [{ target: 'portable', arch: ['x64'] }], icon: 'build/icon.ico' }
+      }
+    };
+    const readme = 'VNS Studio · 桌面版打包工程\r\n\r\n' +
+      '1) 安装 Node.js 20 或更高版本\r\n' +
+      '2) 双击 build.ps1（或右键“使用 PowerShell 运行”）\r\n' +
+      '3) 首次会下载 Electron 运行时（约 80MB），之后有缓存\r\n' +
+      '4) 完成后 exe 在 dist 目录里，双击即玩（绿色免安装）\r\n\r\n' +
+      '窗口标题和图标已经按你填的写好了。\r\n';
+    const zip = _zip([
+      { name: 'game.html', data: _u8(gameHtml) },
+      { name: 'main.js', data: _u8(_desktopMainJs()) },
+      { name: 'package.json', data: _u8(JSON.stringify(pkg, null, 2)) },
+      { name: 'scripts/afterPack.js', data: _u8(_desktopAfterPack()) },
+      { name: 'build/icon.ico', data: ico },
+      { name: 'build.ps1', data: _u8(_desktopBuildPs1()) },
+      { name: 'README.txt', data: _u8(readme) }
+    ]);
+    _downloadBlob(zip, safeFileName(title) + '-桌面工程.zip');
+    showToast('桌面工程已生成（解压后运行 build.ps1）', 'ok', 3600);
+  } catch(e){ alert('生成失败：' + e.message); }
+};
+safeBind('#btnMultiExport', openMultiExport);
 
 /* ===== v7.3 定时提醒导出工程 ===== */
 const SAVE_REMIND_MS = 10 * 60 * 1000;
