@@ -1678,7 +1678,7 @@ body.theme-paper .aboutUpdated{color:#8a7c62;border-left-color:#d5c9b0}
       <div class="aboutTitle" id="aboutTitle">✦ 关于作者</div>
       <div class="aboutRow"><span>作者</span><b>@Teasssss</b></div>
       <div class="aboutRow"><span>辅助制作工具</span><b>Deepseek</b></div>
-      <div class="aboutRow"><span>版本</span><b class="aboutVer" id="aboutVer" title="多戳几下看看……">v7.3</b><span class="aboutUpdated" id="aboutUpdated">2026-11-12 更新</span></div>
+      <div class="aboutRow"><span>版本</span><b class="aboutVer" id="aboutVer" title="多戳几下看看……">v7.3.1</b><span class="aboutUpdated" id="aboutUpdated">2026-11-12 更新</span></div>
       <div class="aboutQuote">“每一个像素，都是你亲手写下的世界。”<br>—— 把故事讲出来的人，永远是作者。</div>
       <div class="aboutBtns">
         <button id="eggCat">🐱 摸一下</button>
@@ -2599,6 +2599,14 @@ function migrateAudioData(){
     } else delete assets.audio[k];
   }
 }
+const SPRITE_X_LIMIT = Math.round(DESIGN_W * 0.32);
+const SPRITE_Y_LIMIT = Math.round(DESIGN_H * 0.22);
+function clampSpriteAdjust(a){
+  if (!a) return a;
+  a.x = Math.max(-SPRITE_X_LIMIT, Math.min(SPRITE_X_LIMIT, Number(a.x) || 0));
+  a.y = Math.max(-SPRITE_Y_LIMIT, Math.min(SPRITE_Y_LIMIT, Number(a.y) || 0));
+  return a;
+}
 function migrateCharacter(c){
   if (!c) return;
   if (c.avatar === undefined) c.avatar = null;
@@ -2617,6 +2625,7 @@ function migrateCharacter(c){
     } else delete c.expressions[k];
   }
   if (!c.spriteAdjust) c.spriteAdjust = { scale:1, x:0, y:0 };
+  clampSpriteAdjust(c.spriteAdjust);
   if (!c.avatarAdjust) c.avatarAdjust = { scale:1, x:0, y:0 };
   if (!c.spritePresets || typeof c.spritePresets !== 'object') c.spritePresets = {};
 }
@@ -5998,11 +6007,12 @@ function setupPreviewDrag(){
     const previewW = stageEl.clientWidth || 1, previewH = stageEl.clientHeight || 1;
     const ratioX = DESIGN_W / previewW, ratioY = DESIGN_H / previewH;
     let nx = baseX + (e.clientX - startX) * ratioX, ny = baseY + (e.clientY - startY) * ratioY;
-    nx = Math.max(-800, Math.min(800, nx)); ny = Math.max(-600, Math.min(600, ny));
+    nx = Math.max(-SPRITE_X_LIMIT, Math.min(SPRITE_X_LIMIT, nx));
+    ny = Math.max(-SPRITE_Y_LIMIT, Math.min(SPRITE_Y_LIMIT, ny));
     adjustDraft.sprite.x = Math.round(nx); adjustDraft.sprite.y = Math.round(ny);
     const sX = $('#sX'), sY = $('#sY');
-    if (sX){ sX.value = Math.max(-500, Math.min(500, adjustDraft.sprite.x)); $('#sXVal').textContent = adjustDraft.sprite.x + 'px'; }
-    if (sY){ sY.value = Math.max(-400, Math.min(400, adjustDraft.sprite.y)); $('#sYVal').textContent = adjustDraft.sprite.y + 'px'; }
+    if (sX){ sX.value = Math.max(-SPRITE_X_LIMIT, Math.min(SPRITE_X_LIMIT, adjustDraft.sprite.x)); $('#sXVal').textContent = adjustDraft.sprite.x + 'px'; }
+    if (sY){ sY.value = Math.max(-SPRITE_Y_LIMIT, Math.min(SPRITE_Y_LIMIT, adjustDraft.sprite.y)); $('#sYVal').textContent = adjustDraft.sprite.y + 'px'; }
     updateAdjustPreview();
   };
   const onUp = () => { dragging = false; };
@@ -6127,6 +6137,7 @@ function setupMiniStageDrag(stageId, getCharFn, updateFn){
     const ratioX = DESIGN_W / previewW, ratioY = DESIGN_H / previewH;
     c.spriteAdjust.x = Math.round(baseX + (e.clientX - startX) * ratioX);
     c.spriteAdjust.y = Math.round(baseY + (e.clientY - startY) * ratioY);
+    clampSpriteAdjust(c.spriteAdjust);
     if (updateFn) updateFn();
   };
   const onUp = () => { dragging = false; };
