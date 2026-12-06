@@ -12,3 +12,7 @@ _check.js
 _*.js
 *.log
 *.err
+
+VNS.new.bak.html
+_exp_test.html
+
