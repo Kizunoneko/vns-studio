@@ -3,3 +3,12 @@
 Thumbs.db
 *.log
 
+
+/release/
+/site/
+VNS.new.html
+_test.html
+_check.js
+_*.js
+*.log
+*.err

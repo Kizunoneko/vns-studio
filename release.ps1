@@ -16,6 +16,8 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
 if (-not (Test-Path 'VNS.new.html')) { throw 'cannot find VNS.new.html' }
+# 仓库根：可能就在当前目录，也可能在 gitsite/ 子目录
+$repo = if (Test-Path (Join-Path $root '.git')) { '.' } else { 'gitsite' }
 
 Write-Host '[1/7] reading version ...' -ForegroundColor Cyan
 node 'desktop\sync-version.js'
@@ -48,9 +50,10 @@ $setup = Get-ChildItem 'release\VNS-Studio-Setup-*.exe' -ErrorAction SilentlyCon
 if (-not $setup) { throw 'build failed: no installer found' }
 
 Write-Host '[5/7] publishing to web + desktop ...' -ForegroundColor Cyan
-New-Item -ItemType Directory -Force -Path 'gitsite\downloads' | Out-Null
-Get-ChildItem 'gitsite\downloads\VNS-Studio-Setup-*.exe' -ErrorAction SilentlyContinue | Remove-Item -Force
-Copy-Item $setup.FullName ('gitsite\downloads\' + $setup.Name) -Force
+$dl = Join-Path $repo 'downloads'
+New-Item -ItemType Directory -Force -Path $dl | Out-Null
+Get-ChildItem (Join-Path $dl 'VNS-Studio-Setup-*.exe') -ErrorAction SilentlyContinue | Remove-Item -Force
+Copy-Item $setup.FullName (Join-Path $dl $setup.Name) -Force
 node 'desktop\update-readme.js'
 node 'desktop\make-update-json.js'
 
