@@ -16,3 +16,8 @@ _*.js
 VNS.new.bak.html
 _exp_test.html
 
+
+VNS.new.bak*.html
+_exp_*.html
+VNS.new.bak.html
+
