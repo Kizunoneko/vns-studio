@@ -4,10 +4,10 @@
 
 - 在线版（GitHub Pages）：**https://kizunoneko.github.io/vns-studio/**
 - 桌面版下载（Windows，点击直接下载）：
-  **[VNS-Studio-Setup-7.5.0.exe](https://github.com/Kizunoneko/vns-studio/raw/main/downloads/VNS-Studio-Setup-7.5.0.exe)**
-  （备用：https://kizunoneko.github.io/vns-studio/downloads/VNS-Studio-Setup-7.5.0.exe ）
+  **[VNS-Studio-Setup-7.5.1.exe](https://github.com/Kizunoneko/vns-studio/raw/main/downloads/VNS-Studio-Setup-7.5.1.exe)**
+  （备用：https://kizunoneko.github.io/vns-studio/downloads/VNS-Studio-Setup-7.5.1.exe ）
 - 作者：@Teasssss ｜ 辅助制作工具：Deepseek
-- 当前版本：**v7.5**（2026-12-11）
+- 当前版本：**v7.5.1**（2026-12-11）
 
 ---
 

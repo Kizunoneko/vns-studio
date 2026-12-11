@@ -1682,13 +1682,14 @@ body.theme-paper .aboutUpdated{color:#8a7c62;border-left-color:#d5c9b0}
   <button id="setDemoRaise" style="border-color:#c58bff;color:#e3c8ff">🏆 多结局养成示例</button>
       <button id="setDemoEmpty" style="border-color:#5a3030;color:#ffb4b4">📝 清空剧本</button>
       <button id="reopenWelcome">🎬 重新打开欢迎页</button>
+      <button id="reopenNotice" style="border-color:#ffd96f;color:#ffe6b4">📌 免费 / 开源声明</button>
     </div>
 
     <div class="aboutBlock" id="aboutBlock">
       <div class="aboutTitle" id="aboutTitle">✦ 关于作者</div>
       <div class="aboutRow"><span>作者</span><b>@Teasssss</b></div>
       <div class="aboutRow"><span>辅助制作工具</span><b>Deepseek</b></div>
-      <div class="aboutRow"><span>版本</span><b class="aboutVer" id="aboutVer" title="多戳几下看看……">v7.5.0</b><span class="aboutUpdated" id="aboutUpdated">2026-11-12 更新</span></div>
+      <div class="aboutRow"><span>版本</span><b class="aboutVer" id="aboutVer" title="多戳几下看看……">v7.5.1</b><span class="aboutUpdated" id="aboutUpdated">2026-11-12 更新</span></div>
       <div class="aboutQuote">“每一个像素，都是你亲手写下的世界。”<br>—— 把故事讲出来的人，永远是作者。</div>
       <div class="aboutBtns">
         <button id="eggCat">🐱 摸一下</button>
@@ -8735,7 +8736,11 @@ safeBind('#featureToggle', () => {
 });
 
 const CHANGELOG = [
-  { version: 'v7.5', date: '2026-12-11', title: '养成玩法 + 多结局判定 + 二周目 (๑•̀ㅂ•́)و✧', current: true, items: [
+  { version: 'v7.5.1', date: '2026-12-11', title: '引导与免费声明回来了', current: true, items: [
+    { tag: 'fix', text: '🐛 升级后「欢迎页 / 字体选择」和「免费开源声明」不再出现：改成每个版本各弹一次' },
+    { tag: 'add', text: '📌 设置里新增「免费 / 开源声明」按钮，随时可以重新打开' },
+  ]},
+  { version: 'v7.5', date: '2026-12-11', title: '养成玩法 + 多结局判定 + 二周目 (๑•̀ㅂ•́)و✧', items: [
     { tag: 'add', text: '🗓 新增 @day 天数：每天一段剧情，选项会连天数一起记下来，结局可以判定「第几天选过什么」' },
     { tag: 'add', text: '⚖ 结局判定升级：条件新增「第几天选过」；剧本播完会自动进入 ::ending_check，不用再手动写 @jump' },
     { tag: 'add', text: '🌙 多周目：内置变量「周目」「通关次数」，二周目往后可以用 @when var:周目>=2 写隐藏剧情；通关后封面可换图' },
@@ -11063,9 +11068,17 @@ setInterval(checkSaveReminder, 60000);
 setTimeout(checkSaveReminder, 8000);
 
 /* ===== 示例剧本 / 欢迎页 / 关于作者 / 移动端导航 ===== */
-const WELCOME_KEY = 'vn_welcome_seen_v6';
+function appVerTag(){
+  try {
+    const el = document.getElementById('aboutVer');
+    const m = String((el && el.textContent) || '').match(/v?(\d+)\.(\d+)\.(\d+)/);
+    return m ? (m[1] + '.' + m[2]) : '0';
+  } catch(e){ return '0'; }
+}
+function welcomeKey(){ return 'vn_welcome_seen_' + appVerTag(); }
+function noticeKey(){ return 'vn_notice_seen_' + appVerTag(); }
 function markWelcomeSeen(kind){
-  try { localStorage.setItem(WELCOME_KEY, kind || '1'); } catch(e){}
+  try { localStorage.setItem(welcomeKey(), kind || '1'); } catch(e){}
 }
 function openWelcome(){
   try { samplePickerModal.hidden = false; document.querySelectorAll('#welcomeFontChoice button').forEach(b => b.classList.toggle('active', b.dataset.font === settings.fontStyle)); } catch(e){ console.warn(e); }
@@ -11078,6 +11091,14 @@ safeBind('#setDemoEmpty', () => {
   showConfirm('清空剧本', '确定清空当前剧本内容？可以用 ↶ 撤销恢复。', () => { loadDemoScript('empty'); settingsModal.hidden = true; });
 });
 safeBind('#reopenWelcome', () => { settingsModal.hidden = true; setTimeout(openWelcome, 120); });
+safeBind('#reopenNotice', () => {
+  const m = $('#noticeModal'); if (!m) return;
+  const chk = $('#noticeAgree'), ok = $('#noticeOk');
+  if (chk){ chk.checked = false; ok.disabled = true; chk.onchange = () => { ok.disabled = !chk.checked; }; }
+  if (ok) ok.onclick = () => { m.hidden = true; try { localStorage.setItem(noticeKey(),'1'); } catch(e){} };
+  settingsModal.hidden = true;
+  m.hidden = false;
+});
 
 /* 关于作者 · 小彩蛋 */
 const EGG_CATS = [
@@ -12138,7 +12159,7 @@ document.addEventListener('visibilitychange', () => { setTimeout(fixPanelVisibil
 
 setTimeout(() => {
   let seen = false;
-  try { seen = !!localStorage.getItem(WELCOME_KEY); } catch(e){ seen = false; }
+  try { seen = !!localStorage.getItem(welcomeKey()); } catch(e){ seen = false; }
   if (!seen) openWelcome();
   diagnosticsCheck();
 }, 400);
@@ -12147,11 +12168,11 @@ setTimeout(() => {
 (function initNotice(){
   const m = $('#noticeModal'); if (!m) return;
   let seen = false;
-  try { seen = !!localStorage.getItem('vn_notice_seen_v3'); } catch(e){ seen = false; }
+  try { seen = !!localStorage.getItem(noticeKey()); } catch(e){ seen = false; }
   if (seen) return;
   const chk = $('#noticeAgree'), ok = $('#noticeOk');
   if (chk && ok) chk.onchange = () => { ok.disabled = !chk.checked; };
-  if (ok) ok.onclick = () => { m.hidden = true; try { localStorage.setItem('vn_notice_seen_v3','1'); } catch(e){} };
+  if (ok) ok.onclick = () => { m.hidden = true; try { localStorage.setItem(noticeKey(),'1'); } catch(e){} };
   m.hidden = false;
 })();
 
