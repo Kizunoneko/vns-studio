@@ -1676,6 +1676,7 @@ body.theme-paper .aboutUpdated{color:#8a7c62;border-left-color:#d5c9b0}
     <div style="border-top:2px solid #33333f;margin:6px 0 0;padding-top:12px"></div>
     <label style="margin:0">▶ 播放方式</label>
     <label style="flex-direction:row;align-items:center;gap:8px;cursor:pointer;font-size:12px"><input type="checkbox" id="playFromCoverChk" style="width:16px;height:16px;accent-color:#fff"><span>播放时先显示游戏封面（完整游戏流程）</span></label>
+    <div class="hintTip" style="margin:0;font-size:11px">封面内容在「🎬 封面」里设置；导出游戏还需要在封面编辑器里勾选「启用开始界面」。</div>
     <label style="margin:0">📖 示例剧本 / 欢迎页</label>
     <div class="hintTip" style="margin:0">随时可以把示例剧本拉回来看看，不会影响已导入的角色 / 场景。</div>
     <div class="aboutBtns">
@@ -1691,7 +1692,7 @@ body.theme-paper .aboutUpdated{color:#8a7c62;border-left-color:#d5c9b0}
       <div class="aboutTitle" id="aboutTitle">✦ 关于作者</div>
       <div class="aboutRow"><span>作者</span><b>@Teasssss</b></div>
       <div class="aboutRow"><span>辅助制作工具</span><b>Deepseek</b></div>
-      <div class="aboutRow"><span>版本</span><b class="aboutVer" id="aboutVer" title="多戳几下看看……">v7.6.0</b><span class="aboutUpdated" id="aboutUpdated">2026-11-12 更新</span></div>
+      <div class="aboutRow"><span>版本</span><b class="aboutVer" id="aboutVer" title="多戳几下看看……">v7.6.1</b><span class="aboutUpdated" id="aboutUpdated">2026-11-12 更新</span></div>
       <div class="aboutQuote">“每一个像素，都是你亲手写下的世界。”<br>—— 把故事讲出来的人，永远是作者。</div>
       <div class="aboutBtns">
         <button id="eggCat">🐱 摸一下</button>
@@ -4163,7 +4164,8 @@ function applyModeToBody(){ document.body.classList.toggle('mode-avatar', displa
 function hidePlayCover(){ const el = document.getElementById('playCover'); if (el) el.remove(); }
 function showPlayCover(){
   hidePlayCover();
-  const t = titleScreen || defaultCover();
+  const t = Object.assign({}, defaultCover(), titleScreen || {});
+  if (!t.buttons || !t.buttons.length) t.buttons = defaultCover().buttons;
   const cv = document.createElement('div');
   cv.id = 'playCover';
   cv.style.cssText = 'position:absolute;inset:0;z-index:40;overflow:hidden;' +
@@ -4208,10 +4210,16 @@ function showPlayCover(){
   st.style.cssText = 'position:absolute;right:16px;bottom:14px;z-index:5;font-size:.8em;padding:.4em .95em;background:rgba(0,0,0,.55);color:#fff;border:2px solid rgba(255,255,255,.5);cursor:pointer;font-family:inherit';
   st.onclick = ev => { ev.stopPropagation(); settingsModal.hidden = false; };
   cv.appendChild(st);
+  if (!(titleScreen && titleScreen.enabled)){
+    const tip = document.createElement('div');
+    tip.textContent = '（这张封面还没「启用开始界面」：导出的游戏不会显示它）';
+    tip.style.cssText = 'position:absolute;left:12px;top:10px;z-index:5;font-size:.72em;color:rgba(255,220,120,.9);background:rgba(0,0,0,.5);padding:.3em .7em;border:1px solid rgba(255,220,120,.4)';
+    cv.appendChild(tip);
+  }
   stage.appendChild(cv);
 }
 function startPlayFlow(){
-  if (settings.playFromCover && titleScreen && titleScreen.enabled){
+  if (settings.playFromCover){
     showPlayCover();
     return;
   }
@@ -12182,7 +12190,7 @@ function renderCoverProps(){
   h += '<div class="coverRow"><label>标题</label><input type="text" id="cvTitle" value="' + escapeHtml(t.title||'') + '" placeholder="留空 = 工程名"></div>';
   h += '<div class="coverRow"><label>副标题</label><input type="text" id="cvSub" value="' + escapeHtml(t.subtitle||'') + '"></div>';
   h += '<div class="coverRow"><label>颜色</label>' + colorInput('cvTitleColor', t.titleColor) + '</div>';
-  h += '<div class="coverRow"><label>字号</label><input type="range" id="cvTitleSize" min="1.2" max="5" step="0.1" value="' + (t.titleSize||2.8) + '"><span class="coverVal" id="cvTitleSizeVal">' + (t.titleSize||2.8).toFixed(1) + 'em</span></div>';
+  h += '<div class="coverRow"><label>字号</label><input type="range" id="cvTitleSize" min="1" max="12" step="0.1" value="' + (t.titleSize||2.8) + '"><span class="coverVal" id="cvTitleSizeVal">' + (t.titleSize||2.8).toFixed(1) + 'em</span></div>';
   h += '<div class="coverRow"><label>水平</label><input type="range" id="cvTitleX" min="0" max="100" step="0.5" value="' + (t.titleX!==undefined?t.titleX:50) + '"><span class="coverVal" id="cvTitleXVal">' + Math.round(t.titleX!==undefined?t.titleX:50) + '%</span></div>';
   h += '<div class="coverRow"><label>垂直</label><input type="range" id="cvTitleY" min="0" max="90" step="0.5" value="' + (t.titleY!==undefined?t.titleY:26) + '"><span class="coverVal" id="cvTitleYVal">' + Math.round(t.titleY!==undefined?t.titleY:26) + '%</span></div>';
   h += '<div class="coverRow"><label>字体</label><input type="text" id="cvTitleFont" value="' + escapeHtml(t.titleFont||'') + '" placeholder="留空=默认（如 serif / 楷体）"></div>';
@@ -12202,9 +12210,9 @@ function renderCoverProps(){
     h += '<div class="coverRow"><label>动作</label><select id="cvBtnAction">' + COVER_ACTIONS.map(a=>'<option value="'+a[0]+'"'+(b.action===a[0]?' selected':'')+'>'+a[1]+'</option>').join('') + '</select></div>';
     h += '<div class="coverRow"><label>X</label><input type="range" id="cvBtnX" min="0" max="100" step="0.5" value="' + b.x + '"><span class="coverVal" id="cvBtnXVal">' + Math.round(b.x) + '%</span></div>';
     h += '<div class="coverRow"><label>Y</label><input type="range" id="cvBtnY" min="0" max="100" step="0.5" value="' + b.y + '"><span class="coverVal" id="cvBtnYVal">' + Math.round(b.y) + '%</span></div>';
-    h += '<div class="coverRow"><label>宽</label><input type="range" id="cvBtnW" min="80" max="600" step="5" value="' + b.w + '"><span class="coverVal" id="cvBtnWVal">' + b.w + '</span></div>';
-    h += '<div class="coverRow"><label>高</label><input type="range" id="cvBtnH" min="28" max="120" step="2" value="' + b.h + '"><span class="coverVal" id="cvBtnHVal">' + b.h + '</span></div>';
-    h += '<div class="coverRow"><label>字号</label><input type="range" id="cvBtnFs" min="0.6" max="1.8" step="0.05" value="' + (b.fontSize||0.95) + '"><span class="coverVal" id="cvBtnFsVal">' + (b.fontSize||0.95).toFixed(2) + '</span></div>';
+    h += '<div class="coverRow"><label>宽</label><input type="range" id="cvBtnW" min="40" max="1280" step="5" value="' + b.w + '"><span class="coverVal" id="cvBtnWVal">' + b.w + '</span></div>';
+    h += '<div class="coverRow"><label>高</label><input type="range" id="cvBtnH" min="20" max="280" step="2" value="' + b.h + '"><span class="coverVal" id="cvBtnHVal">' + b.h + '</span></div>';
+    h += '<div class="coverRow"><label>字号</label><input type="range" id="cvBtnFs" min="0.5" max="4" step="0.05" value="' + (b.fontSize||0.95) + '"><span class="coverVal" id="cvBtnFsVal">' + (b.fontSize||0.95).toFixed(2) + '</span></div>';
     h += '<div class="coverRow"><label>字色</label>' + colorInput('cvBtnColor', b.color) + '</div>';
     h += '<div class="coverRow"><label>底色</label><input type="text" id="cvBtnBg" value="' + escapeHtml(b.bg||'transparent') + '" placeholder="rgba(0,0,0,.6)"></div>';
     h += '<div class="coverRow"><label>描边</label><input type="text" id="cvBtnBorder" value="' + escapeHtml(b.border||'') + '" placeholder="#ffffff 或留空"></div>';
