@@ -1674,6 +1674,8 @@ body.theme-paper .aboutUpdated{color:#8a7c62;border-left-color:#d5c9b0}
     </label>
     <button id="btnClearFont" style="align-self:flex-start;padding:5px 10px;font-size:11px;border-color:#5a3030;color:#ffb4b4;box-shadow:none">✕ 移除字体</button>
     <div style="border-top:2px solid #33333f;margin:6px 0 0;padding-top:12px"></div>
+    <label style="margin:0">▶ 播放方式</label>
+    <label style="flex-direction:row;align-items:center;gap:8px;cursor:pointer;font-size:12px"><input type="checkbox" id="playFromCoverChk" style="width:16px;height:16px;accent-color:#fff"><span>播放时先显示游戏封面（完整游戏流程）</span></label>
     <label style="margin:0">📖 示例剧本 / 欢迎页</label>
     <div class="hintTip" style="margin:0">随时可以把示例剧本拉回来看看，不会影响已导入的角色 / 场景。</div>
     <div class="aboutBtns">
@@ -1689,7 +1691,7 @@ body.theme-paper .aboutUpdated{color:#8a7c62;border-left-color:#d5c9b0}
       <div class="aboutTitle" id="aboutTitle">✦ 关于作者</div>
       <div class="aboutRow"><span>作者</span><b>@Teasssss</b></div>
       <div class="aboutRow"><span>辅助制作工具</span><b>Deepseek</b></div>
-      <div class="aboutRow"><span>版本</span><b class="aboutVer" id="aboutVer" title="多戳几下看看……">v7.5.1</b><span class="aboutUpdated" id="aboutUpdated">2026-11-12 更新</span></div>
+      <div class="aboutRow"><span>版本</span><b class="aboutVer" id="aboutVer" title="多戳几下看看……">v7.6.0</b><span class="aboutUpdated" id="aboutUpdated">2026-11-12 更新</span></div>
       <div class="aboutQuote">“每一个像素，都是你亲手写下的世界。”<br>—— 把故事讲出来的人，永远是作者。</div>
       <div class="aboutBtns">
         <button id="eggCat">🐱 摸一下</button>
@@ -2433,6 +2435,7 @@ function applySettings(){
   if (sr){ sr.value = settings.textSpeed; $('#speedVal').textContent = settings.textSpeed + 'ms/字'; }
   if (zr){ zr.value = settings.textSize; $('#sizeVal').textContent = settings.textSize.toFixed(2) + 'em'; }
   if (cg) cg.checked = !!settings.cgShowChars;
+  const pfc = $('#playFromCoverChk'); if (pfc) pfc.checked = !!settings.playFromCover;
   const te = $('#typeEffectChk');
   if (te) te.checked = !!settings.typeEffect;
   const bi = $('#branchIsolateChk');
@@ -3007,6 +3010,22 @@ scriptInput.addEventListener('scroll', () => {
   highlightEl.scrollLeft = scriptInput.scrollLeft;
 });
 
+function splitSayLine(line){
+  let depth = 0, idx = -1;
+  const max = Math.min(line.length, 90);
+  for (let i = 0; i < max; i++){
+    const ch = line.charAt(i);
+    if (ch === '[' || ch === '(' || ch === '（'){ depth++; continue; }
+    if (ch === ']' || ch === ')' || ch === '）'){ depth = Math.max(0, depth - 1); continue; }
+    if ((ch === ':' || ch === '：') && depth === 0){ idx = i; break; }
+  }
+  if (idx <= 0 || idx > 60) return null;
+  const head = line.slice(0, idx);
+  const m = head.match(/^([^\[（]{1,60}?)(?:\s*[\[（]([^\]）]*)[\]）])?\s*$/);
+  if (!m) return null;
+  return { head: m[1], expr: m[2] ? m[2].trim() : null, text: line.slice(idx + 1) };
+}
+
 function parseScript(text){
   const nodes = [], labels = {};
   const lines = text.split('\n');
@@ -3029,10 +3048,10 @@ function parseScript(text){
       else nodes.push({ type:'choice', text:body, target:null, lineNumber: i });
       continue;
     }
-    const dm = line.match(/^([^:：]{1,60}?)(?:\s*[\[（]([^\]）]*)[\]）])?\s*[:：]\s*([\s\S]*)$/);
-    if (dm){
-      const speakers = dm[1].trim().split(/\s*[&+]\s*/).filter(Boolean);
-      nodes.push({ type:'say', speakers, expr: dm[2] ? dm[2].trim() : null, text: dm[3], lineNumber: i });
+    const sp = splitSayLine(line);
+    if (sp){
+      const speakers = sp.head.trim().split(/\s*[&+]\s*/).filter(Boolean);
+      nodes.push({ type:'say', speakers, expr: sp.expr, text: sp.text, lineNumber: i });
     } else nodes.push({ type:'say', speakers: [], expr: null, text: line, lineNumber: i });
   }
   return { nodes, labels };
@@ -3065,15 +3084,47 @@ function getAutoDelay(){ return Math.max(300, Math.round(autoDelayMs / autoSpeed
 function isAuto(){ return autoMode || autoPlayEnabled; }
 function clearAutoTimers(){ if (autoNextTimer){ clearTimeout(autoNextTimer); autoNextTimer = null; } }
 
-const typing = { active:false, text:'', i:0, timer:null };
-function renderTyping(){
-  const shown = typing.text.slice(0, typing.i);
-  if (settings.typeEffect && typing.active && !dialogEl.classList.contains('fx-text-grow')){
-    const chars = [...shown].map(c => c === ' ' ? ' ' : `<span class="tchar">${escapeHtml(c)}</span>`).join('');
-    textBox.innerHTML = chars + '<span class="typeCursor"></span>';
-  } else {
-    textBox.textContent = shown;
+const typing = { active:false, text:'', segs:[], i:0, timer:null };
+function parseRichSegs(s){
+  const out = [];
+  const re = /\[c[:=]([^\]]+)\]([\s\S]*?)\[\/c\]/gi;
+  let last = 0, m;
+  const src = String(s == null ? '' : s);
+  while ((m = re.exec(src))){
+    if (m.index > last) out.push({ t: src.slice(last, m.index), c: null });
+    out.push({ t: m[2], c: m[1].trim() });
+    last = m.index + m[0].length;
   }
+  if (last < src.length) out.push({ t: src.slice(last), c: null });
+  return out.filter(x => x.t !== '');
+}
+function richPlain(segs){ return (segs || []).map(x => x.t).join(''); }
+function richHtmlAt(segs, n){
+  let html = '', left = n;
+  (segs || []).forEach(sg => {
+    if (left <= 0) return;
+    const part = sg.t.slice(0, left); left -= part.length;
+    const esc = escapeHtml(part);
+    html += sg.c ? '<span style="color:' + sg.c + '">' + esc + '</span>' : esc;
+  });
+  return html;
+}
+function stripRichColors(s){
+  return String(s == null ? '' : s).replace(/\[c[:=][^\]]+\]/gi, '').replace(/\[\/c\]/gi, '');
+}
+function renderTyping(){
+  const segs = typing.segs && typing.segs.length ? typing.segs : [{ t: typing.text, c: null }];
+  const useFx = settings.typeEffect && typing.active && !dialogEl.classList.contains('fx-text-grow');
+  let html = '', left = typing.i;
+  segs.forEach(sg => {
+    if (left <= 0) return;
+    const part = sg.t.slice(0, left); left -= part.length;
+    const inner = useFx
+      ? [...part].map(c => c === ' ' ? ' ' : `<span class="tchar">${escapeHtml(c)}</span>`).join('')
+      : escapeHtml(part);
+    html += sg.c ? '<span style="color:' + sg.c + '">' + inner + '</span>' : inner;
+  });
+  textBox.innerHTML = html + (useFx ? '<span class="typeCursor"></span>' : '');
 }
 function startTypingTimer(){
   clearInterval(typing.timer);
@@ -3084,7 +3135,7 @@ function startTypingTimer(){
     if (typing.i >= typing.text.length){
       clearInterval(typing.timer);
       typing.active = false;
-      textBox.textContent = typing.text;
+      textBox.innerHTML = richHtmlAt(typing.segs, typing.text.length);
       hintEl.classList.add('show');
       applyGrowIfNeeded();
     }
@@ -3093,15 +3144,17 @@ function startTypingTimer(){
 function typeText(text){
   clearInterval(typing.timer);
   typing.active = true;
-  typing.text = text; typing.i = 0;
-  textBox.textContent = '';
+  typing.segs = parseRichSegs(text);
+  typing.text = richPlain(typing.segs);
+  typing.i = 0;
+  textBox.innerHTML = '';
   hintEl.classList.remove('show');
   startTypingTimer();
 }
 function skipTyping(){
   clearInterval(typing.timer);
   typing.active = false;
-  textBox.textContent = typing.text;
+  textBox.innerHTML = richHtmlAt(typing.segs, typing.text.length);
   hintEl.classList.add('show');
   applyGrowIfNeeded();
 }
@@ -4107,6 +4160,65 @@ function advance(){
 }
 function applyModeToBody(){ document.body.classList.toggle('mode-avatar', displayMode === 'avatar'); }
 
+function hidePlayCover(){ const el = document.getElementById('playCover'); if (el) el.remove(); }
+function showPlayCover(){
+  hidePlayCover();
+  const t = titleScreen || defaultCover();
+  const cv = document.createElement('div');
+  cv.id = 'playCover';
+  cv.style.cssText = 'position:absolute;inset:0;z-index:40;overflow:hidden;' +
+    (t.bgImage ? ('background:url("' + t.bgImage + '") center/cover no-repeat;') : ('background:' + (t.bgColor || '#05060c') + ';'));
+  const ov = document.createElement('div');
+  ov.style.cssText = 'position:absolute;inset:0;background:#000;opacity:' + (t.overlay || 0);
+  cv.appendChild(ov);
+  const tx = (t.titleX !== undefined ? t.titleX : 50), ty = (t.titleY !== undefined ? t.titleY : 26);
+  const tf = t.titleFont ? ('font-family:' + t.titleFont + ';') : '';
+  if (t.titleImage){
+    const im = document.createElement('img'); im.src = t.titleImage;
+    im.style.cssText = 'position:absolute;left:' + tx + '%;top:' + ty + '%;transform:translate(-50%,-50%);max-width:60%;max-height:34%';
+    cv.appendChild(im);
+  } else {
+    const tt = document.createElement('div');
+    tt.textContent = t.title || projectName || '视觉小说';
+    tt.style.cssText = 'position:absolute;left:' + tx + '%;top:' + ty + '%;transform:translateX(-50%);white-space:nowrap;color:' + (t.titleColor || '#fff') + ';font-size:' + (t.titleSize || 2.8) + 'em;letter-spacing:.12em;' + tf;
+    cv.appendChild(tt);
+  }
+  if (t.subtitle){
+    const sb = document.createElement('div');
+    sb.textContent = t.subtitle;
+    sb.style.cssText = 'position:absolute;left:' + tx + '%;top:' + ((parseFloat(ty) || 26) + 13) + '%;transform:translateX(-50%);white-space:nowrap;color:' + (t.titleColor || '#fff') + ';opacity:.75;font-size:.85em;letter-spacing:.1em;' + tf;
+    cv.appendChild(sb);
+  }
+  (t.buttons || []).forEach(b => {
+    const el = document.createElement('button');
+    el.style.cssText = 'position:absolute;left:' + (b.x || 50) + '%;top:' + (b.y || 50) + '%;transform:translate(-50%,-50%);width:' + (b.w || 200) + 'px;height:' + (b.h || 48) + 'px;font-size:' + (b.fontSize || 0.95) + 'em;color:' + (b.color || '#fff') + ';background:' + (b.bg || 'transparent') + ';border:' + (b.border ? ('2px solid ' + b.border) : '0') + ';border-radius:' + (b.radius || 0) + 'px;cursor:pointer;font-family:inherit;padding:0';
+    el.textContent = b.text || '';
+    el.onclick = ev => {
+      ev.stopPropagation();
+      if (b.action === 'start'){ hidePlayCover(); startPlaying(); }
+      else if (b.action === 'about'){ alert('本作由 ' + (projectName || '') + ' 制作 · VNS Studio'); }
+      else if (b.action === 'history'){ showToast('历史记录：播放时点右上角「📖 历史」', 'ok', 2400); }
+      else if (b.action === 'credits'){ showToast('致谢表会在结局时播放', 'ok', 2400); }
+      else { showToast('这个按钮在导出的游戏里生效', 'warn', 2400); }
+    };
+    cv.appendChild(el);
+  });
+  const st = document.createElement('button');
+  st.textContent = '⚙ 设置';
+  st.style.cssText = 'position:absolute;right:16px;bottom:14px;z-index:5;font-size:.8em;padding:.4em .95em;background:rgba(0,0,0,.55);color:#fff;border:2px solid rgba(255,255,255,.5);cursor:pointer;font-family:inherit';
+  st.onclick = ev => { ev.stopPropagation(); settingsModal.hidden = false; };
+  cv.appendChild(st);
+  stage.appendChild(cv);
+}
+function startPlayFlow(){
+  if (settings.playFromCover && titleScreen && titleScreen.enabled){
+    showPlayCover();
+    return;
+  }
+  hidePlayCover();
+  startPlaying();
+}
+
 function startPlaying(opts){
   opts = opts || {};
   unlockAudioOnce();
@@ -4164,6 +4276,7 @@ function startPlaying(opts){
   next();
 }
 function stopPlaying(){
+  hidePlayCover();
   vm.running = false;
   clearInterval(typing.timer); typing.active = false;
   clearAutoTimers();
@@ -6482,6 +6595,13 @@ function openSaySheet(presetChar){
           <label>动画<select id="fSayAnim">${buildAnimOptions('none')}</select></label>
         </div>
         <label>台词内容<textarea id="fText" rows="3"></textarea></label>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 8px;background:#0f0f16;border:2px solid #33333f">
+          <span style="font-size:11.5px;color:#9a9aae;flex:none">字色</span>
+          <input type="color" id="fSayColor" value="#ff6b6b" style="width:38px;height:24px;padding:0;border:2px solid #4a4a58;background:#0d0d12;cursor:pointer">
+          <button id="fSayColorSel" style="padding:4px 9px;font-size:11px;box-shadow:none">选中改色</button>
+          <button id="fSayColorAll" style="padding:4px 9px;font-size:11px;box-shadow:none">整句改色</button>
+          <button id="fSayColorClear" style="padding:4px 9px;font-size:11px;box-shadow:none;border-color:#5a3030;color:#ffb4b4">清除颜色</button>
+        </div>
         <div style="display:flex;align-items:center;gap:8px;padding:6px 8px;background:#0f0f16;border:2px solid #33333f;cursor:pointer" id="fMultiRow">
           <input type="checkbox" id="fMultiLine" style="width:16px;height:16px;accent-color:#fff;cursor:pointer">
           <span style="font-size:12.5px;color:#ffd96f">多句导入（每行一句，回车分段）</span>
@@ -6491,6 +6611,26 @@ function openSaySheet(presetChar){
   const sel = $('#fSpeaker');
   if (presetChar && characters[presetChar]) sel.value = presetChar;
   refreshSayExpr(); sel.onchange = refreshSayExpr;
+  (function initSayColor(){
+    const ta = $('#fText'); if (!ta) return;
+    const pick = $('#fSayColor');
+    const col = () => (pick && pick.value) || '#ff6b6b';
+    const all = $('#fSayColorAll'), sbtn = $('#fSayColorSel'), clr = $('#fSayColorClear');
+    if (all) all.onclick = () => {
+      if (!ta.value.trim()) return;
+      ta.value = '[c:' + col() + ']' + stripRichColors(ta.value) + '[/c]';
+      ta.focus();
+    };
+    if (sbtn) sbtn.onclick = () => {
+      const s = ta.selectionStart, e = ta.selectionEnd;
+      if (s === e){ showToast('先在台词里选中要改色的字词', 'warn', 2400); ta.focus(); return; }
+      const v = ta.value, tag = '[c:' + col() + ']';
+      ta.value = v.slice(0, s) + tag + v.slice(s, e) + '[/c]' + v.slice(e);
+      ta.selectionStart = s; ta.selectionEnd = e + tag.length + 4;
+      ta.focus();
+    };
+    if (clr) clr.onclick = () => { ta.value = stripRichColors(ta.value); ta.focus(); };
+  })();
   $('#addCoSpeaker').onclick = () => {
     const all = Object.keys(characters); if (!all.length) return;
     const pick = all.find(n => n !== sheetSayChar && !sheetSayCoSpeakers.includes(n));
@@ -8736,7 +8876,13 @@ safeBind('#featureToggle', () => {
 });
 
 const CHANGELOG = [
-  { version: 'v7.5.1', date: '2026-12-11', title: '引导与免费声明回来了', current: true, items: [
+  { version: 'v7.6', date: '2026-12-13', title: '台词局部改色 + 封面自由排版 (ﾉ>ω<)ﾉ', current: true, items: [
+    { tag: 'add', text: '🖍 台词改色重做：在「台词」面板里选区改色 / 整句改色，写法是 [c:#ff6b6b]这几个字[/c]，导出游戏同样生效' },
+    { tag: 'add', text: '🎬 封面标题可以拖动位置（水平/垂直）、换字号/颜色/字体，按钮也能调宽高与字号' },
+    { tag: 'add', text: '▶ 播放新增「先显示封面」开关：按完整游戏流程从封面开始，不再每次询问' },
+    { tag: 'add', text: '⚙ 封面右下角新增「设置」按钮（导出游戏 + 编辑器试玩都有）' },
+  ]},
+  { version: 'v7.5.1', date: '2026-12-11', title: '引导与免费声明回来了', items: [
     { tag: 'fix', text: '🐛 升级后「欢迎页 / 字体选择」和「免费开源声明」不再出现：改成每个版本各弹一次' },
     { tag: 'add', text: '📌 设置里新增「免费 / 开源声明」按钮，随时可以重新打开' },
   ]},
@@ -9359,7 +9505,24 @@ var POS_NORMAL={'最左':'9%','左':'20%','中':'50%','右':'80%','最右':'91%'
 function posLeft(p,wide){var m=((p||'').indexOf('横')===0||wide)?POS_WIDE:POS_NORMAL;return m[p]||'50%';}
 function getExpr(name,expr,talk){var c=chs[name];if(!c)return null;var useTalk=talk&&c.useTalkSprite!==false;if(expr&&c.expressions&&c.expressions[expr]){var e=c.expressions[expr];if(useTalk&&e.talk)return e.talk;return e.normal;}if(c.defaultExpr&&c.expressions&&c.expressions[c.defaultExpr]){var e=c.expressions[c.defaultExpr];if(useTalk&&e.talk)return e.talk;return e.normal;}if(useTalk&&c.talkMain)return c.talkMain;if(c.main)return c.main;if(c.expressions){var ks=Object.keys(c.expressions);if(ks.length){var e=c.expressions[ks[0]];if(useTalk&&e.talk)return e.talk;return e.normal;}}return null;}
 function sceneParts(sc){if(!sc)return[];if(sc.parts&&sc.parts.length)return sc.parts;return[{url:sc.url,hotspots:sc.hotspots||[]}];}
-function parseScript(text){var nodes=[],labels={};var lines=text.split('\n');for(var i=0;i<lines.length;i++){var line=lines[i].trim();if(!line||(line.charAt(0)==='/'&&line.charAt(1)==='/')||line.charAt(0)==='#')continue;if(line.indexOf('::')===0){var lnm=line.slice(2).trim();labels[lnm]=nodes.length;nodes.push({type:'label',name:lnm});continue;}if(line.charAt(0)==='@'){var p=line.slice(1).trim().split(/\s+/);var cmd=(p[0]||'').toLowerCase();if(cmd==='label')labels[(p[1]||'').trim()]=nodes.length;else nodes.push({type:'cmd',cmd:cmd,args:p.slice(1)});continue;}if(line.indexOf('- ')===0||line.indexOf('* ')===0){var body=line.slice(2).trim();var mm=body.match(/^(.+?)\s*(?:->|→)\s*(\S+)\s*$/);if(mm)nodes.push({type:'choice',text:mm[1].trim(),target:mm[2].trim()});else nodes.push({type:'choice',text:body,target:null});continue;}var dm=line.match(/^([^:：]{1,60}?)(?:\s*[\[（]([^\]）]*)[\]）])?\s*[:：]\s*([\s\S]*)$/);if(dm){var sp=dm[1].trim().split(/\s*[&+]\s*/).filter(Boolean);nodes.push({type:'say',speakers:sp,expr:dm[2]?dm[2].trim():null,text:dm[3]});}else nodes.push({type:'say',speakers:[],expr:null,text:line});}return {nodes:nodes,labels:labels};}
+function splitSayLine(line){
+  let depth = 0, idx = -1;
+  const max = Math.min(line.length, 90);
+  for (let i = 0; i < max; i++){
+    const ch = line.charAt(i);
+    if (ch === '[' || ch === '(' || ch === '（'){ depth++; continue; }
+    if (ch === ']' || ch === ')' || ch === '）'){ depth = Math.max(0, depth - 1); continue; }
+    if ((ch === ':' || ch === '：') && depth === 0){ idx = i; break; }
+  }
+  if (idx <= 0 || idx > 60) return null;
+  const head = line.slice(0, idx);
+  const m = head.match(/^([^\[（]{1,60}?)(?:\s*[\[（]([^\]）]*)[\]）])?\s*$/);
+  if (!m) return null;
+  return { head: m[1], expr: m[2] ? m[2].trim() : null, text: line.slice(idx + 1) };
+}
+
+function splitSayLine(line){var depth=0,idx=-1,max=Math.min(line.length,90);for(var i=0;i<max;i++){var ch=line.charAt(i);if(ch==='['||ch==='('||ch==='（'){depth++;continue;}if(ch===']'||ch===')'||ch==='）'){depth=Math.max(0,depth-1);continue;}if((ch===':'||ch==='：')&&depth===0){idx=i;break;}}if(idx<=0||idx>60)return null;var head=line.slice(0,idx);var m=head.match(/^([^\[（]{1,60}?)(?:\s*[\[（]([^\]）]*)[\]）])?\s*$/);if(!m)return null;return {head:m[1],expr:m[2]?m[2].trim():null,text:line.slice(idx+1)};}
+function parseScript(text){var nodes=[],labels={};var lines=text.split('\n');for(var i=0;i<lines.length;i++){var line=lines[i].trim();if(!line||(line.charAt(0)==='/'&&line.charAt(1)==='/')||line.charAt(0)==='#')continue;if(line.indexOf('::')===0){var lnm=line.slice(2).trim();labels[lnm]=nodes.length;nodes.push({type:'label',name:lnm});continue;}if(line.charAt(0)==='@'){var p=line.slice(1).trim().split(/\s+/);var cmd=(p[0]||'').toLowerCase();if(cmd==='label')labels[(p[1]||'').trim()]=nodes.length;else nodes.push({type:'cmd',cmd:cmd,args:p.slice(1)});continue;}if(line.indexOf('- ')===0||line.indexOf('* ')===0){var body=line.slice(2).trim();var mm=body.match(/^(.+?)\s*(?:->|→)\s*(\S+)\s*$/);if(mm)nodes.push({type:'choice',text:mm[1].trim(),target:mm[2].trim()});else nodes.push({type:'choice',text:body,target:null});continue;}var sp2=splitSayLine(line);if(sp2){var sp=sp2.head.trim().split(/\s*[&+]\s*/).filter(Boolean);nodes.push({type:'say',speakers:sp,expr:sp2.expr,text:sp2.text});}else nodes.push({type:'say',speakers:[],expr:null,text:line});}return {nodes:nodes,labels:labels};}
 var players={},pendingAudio=[],lastBgmEl=null,audioBlocked=false,blobCache={};
 /* ===== WebAudio 播放层（主） ===== */
 var AC=null,masterGain=null,waBuffers={},waBgm=null,waSfx=[],waMuted=false,bgmToken=0;
@@ -9606,10 +9769,14 @@ function showDayBanner(day,title){
   el.style.display='block'; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
   clearTimeout(showDayBanner._t); showDayBanner._t=setTimeout(function(){el.classList.remove('show');setTimeout(function(){el.style.display='none';},400);},2200);
 }
-function typeText(text){clearInterval(typing.timer);typing.active=true;typing.text=text;typing.i=0;textEl.textContent=text;fitDialogText();textEl.textContent='';hint.classList.remove('show');typing.timer=setInterval(function(){typing.i++;renderTyping();if(typing.i>=text.length){clearInterval(typing.timer);typing.active=false;textEl.textContent=text;hint.classList.add('show');}},textSpeed);}
-function renderTyping(){var shown=typing.text.slice(0,typing.i);if(typeEffect&&typing.active){textEl.innerHTML=shown.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'<span class="cursor"></span>';}else textEl.textContent=shown;}
-function skipTyping(){clearInterval(typing.timer);typing.active=false;textEl.textContent=typing.text;hint.classList.add('show');}
-function showSay(n){hint.classList.remove('show');dlg.classList.add('show');if(fadeBlack)setFb(fadeBlackLevel+fadeBlackStep);lastSpeakers=(n.speakers||[]).filter(Boolean);if(!lastSpeakers.length&&speakerOverride)lastSpeakers=[speakerOverride];if(n.expr){lastSpeakers.forEach(function(sp){if(chs[sp]&&chs[sp].expressions&&chs[sp].expressions[n.expr])curExpr[sp]=n.expr;});}Object.keys(shown).forEach(function(k){applyDim(shown[k],k);showChar(k,null,curExpr[k]);});if(lastSpeakers.length){nameEl.textContent=lastSpeakers.join(' & ');nameEl.style.display='block';}else{nameEl.style.display='none';}updateAvatar(lastSpeakers);textEl.classList.toggle('narr',lastSpeakers.length===0);textEl.style.color=textColor||'#fff';typeText(n.text);pushHistory(lastSpeakers.join(' & '),n.text);}
+function parseRichSegs(s){var out=[],re=/\[c[:=]([^\]]+)\]([\s\S]*?)\[\/c\]/gi,last=0,m,src=String(s==null?'':s);while((m=re.exec(src))){if(m.index>last)out.push({t:src.slice(last,m.index),c:null});out.push({t:m[2],c:m[1].trim()});last=m.index+m[0].length;}if(last<src.length)out.push({t:src.slice(last),c:null});return out.filter(function(x){return x.t!=='';});}
+function richPlain(segs){return (segs||[]).map(function(x){return x.t;}).join('');}
+function richHtmlAt(segs,n){var html='',left=n;var esc=function(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');};(segs||[]).forEach(function(sg){if(left<=0)return;var part=sg.t.slice(0,left);left-=part.length;var inn=esc(part);html+=sg.c?('<span style="color:'+sg.c+'">'+inn+'</span>'):inn;});return html;}
+function stripRichColors(s){return String(s==null?'':s).replace(/\[c[:=][^\]]+\]/gi,'').replace(/\[\/c\]/gi,'');}
+function typeText(text){clearInterval(typing.timer);typing.active=true;typing.segs=parseRichSegs(text);typing.text=richPlain(typing.segs);typing.i=0;textEl.textContent=typing.text;fitDialogText();textEl.innerHTML='';hint.classList.remove('show');typing.timer=setInterval(function(){typing.i++;renderTyping();if(typing.i>=typing.text.length){clearInterval(typing.timer);typing.active=false;textEl.innerHTML=richHtmlAt(typing.segs,typing.text.length);hint.classList.add('show');}},textSpeed);}
+function renderTyping(){var segs=typing.segs&&typing.segs.length?typing.segs:[{t:typing.text,c:null}];var useFx=typeEffect&&typing.active;var html='',left=typing.i;var esc=function(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');};segs.forEach(function(sg){if(left<=0)return;var part=sg.t.slice(0,left);left-=part.length;var inn=esc(part);html+=sg.c?('<span style="color:'+sg.c+'">'+inn+'</span>'):inn;});textEl.innerHTML=html+(useFx?'<span class="cursor"></span>':'');}
+function skipTyping(){clearInterval(typing.timer);typing.active=false;textEl.innerHTML=richHtmlAt(typing.segs,typing.text.length);hint.classList.add('show');}
+function showSay(n){hint.classList.remove('show');dlg.classList.add('show');if(fadeBlack)setFb(fadeBlackLevel+fadeBlackStep);lastSpeakers=(n.speakers||[]).filter(Boolean);if(!lastSpeakers.length&&speakerOverride)lastSpeakers=[speakerOverride];if(n.expr){lastSpeakers.forEach(function(sp){if(chs[sp]&&chs[sp].expressions&&chs[sp].expressions[n.expr])curExpr[sp]=n.expr;});}Object.keys(shown).forEach(function(k){applyDim(shown[k],k);showChar(k,null,curExpr[k]);});if(lastSpeakers.length){nameEl.textContent=lastSpeakers.join(' & ');nameEl.style.display='block';}else{nameEl.style.display='none';}updateAvatar(lastSpeakers);textEl.classList.toggle('narr',lastSpeakers.length===0);textEl.style.color=textColor||'#fff';typeText(n.text);pushHistory(lastSpeakers.join(' & '),stripRichColors(n.text));}
 var chosenChoices=[],sayEnded=false,choiceLog=[],curDay=0,speakerOverride=null;
 function evalCond(c){
   if(!c) return false;
@@ -9845,9 +10012,10 @@ function buildCover(){
   if(isCleared()&&TITLE.imageCleared)_img=TITLE.imageCleared;
   coverEl.style.background=_img?('url("'+_img+'") center/cover no-repeat'):(TITLE.bgColor||'#05060c');
   var ov=document.createElement('div');ov.style.cssText='position:absolute;inset:0;background:#000;opacity:'+(TITLE.overlay||0);coverEl.appendChild(ov);
-  if(TITLE.titleImage){var im=document.createElement('img');im.src=TITLE.titleImage;im.style.cssText='position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);max-width:60%;max-height:34%';coverEl.appendChild(im);}
-  else{var tt=document.createElement('div');tt.style.cssText='position:absolute;left:50%;top:26%;transform:translateX(-50%);white-space:nowrap;color:'+(TITLE.titleColor||'#fff')+';font-size:'+(TITLE.titleSize||2.8)+'em;letter-spacing:.12em';tt.textContent=TITLE.title||(DATA.projectName||'视觉小说');coverEl.appendChild(tt);}
-  if(TITLE.subtitle){var sb=document.createElement('div');sb.style.cssText='position:absolute;left:50%;top:40%;transform:translateX(-50%);white-space:nowrap;color:'+(TITLE.titleColor||'#fff')+';opacity:.75;font-size:.85em;letter-spacing:.1em';sb.textContent=TITLE.subtitle;coverEl.appendChild(sb);}
+  var _tx=(TITLE.titleX!==undefined?TITLE.titleX:50),_ty=(TITLE.titleY!==undefined?TITLE.titleY:26),_tf=TITLE.titleFont?('font-family:'+TITLE.titleFont+';'):'';
+  if(TITLE.titleImage){var im=document.createElement('img');im.src=TITLE.titleImage;im.style.cssText='position:absolute;left:'+_tx+'%;top:'+_ty+'%;transform:translate(-50%,-50%);max-width:60%;max-height:34%';coverEl.appendChild(im);}
+  else{var tt=document.createElement('div');tt.style.cssText='position:absolute;left:'+_tx+'%;top:'+_ty+'%;transform:translateX(-50%);white-space:nowrap;color:'+(TITLE.titleColor||'#fff')+';font-size:'+(TITLE.titleSize||2.8)+'em;letter-spacing:.12em;'+_tf;tt.textContent=TITLE.title||(DATA.projectName||'视觉小说');coverEl.appendChild(tt);}
+  if(TITLE.subtitle){var sb=document.createElement('div');sb.style.cssText='position:absolute;left:'+_tx+'%;top:'+((parseFloat(_ty)||26)+13)+'%;transform:translateX(-50%);white-space:nowrap;color:'+(TITLE.titleColor||'#fff')+';opacity:.75;font-size:.85em;letter-spacing:.1em;'+_tf;sb.textContent=TITLE.subtitle;coverEl.appendChild(sb);}
   (TITLE.buttons||[]).forEach(function(b){
     var el=document.createElement('button');el.className='cvBtn'+(b.effect&&b.effect!=='none'?(' fx-'+b.effect):'');
     if(b.mode==='image'&&b.imgNormal){
@@ -9866,6 +10034,13 @@ function buildCover(){
   });
   if(TITLE.showVersion){var v=document.createElement('div');v.style.cssText='position:absolute;right:18px;bottom:12px;font-size:.7em;color:rgba(255,255,255,.45)';v.textContent=(DATA.projectName||'')+' · VNS Studio';coverEl.appendChild(v);}
   if(TITLE.showNotice!==false){var nt=document.createElement('div');nt.style.cssText='position:absolute;left:16px;bottom:10px;font-size:.6em;color:rgba(255,255,255,.38);letter-spacing:.02em';nt.textContent='本作使用免费开源的 VNS Studio 制作 · 如你为此付费，请立即退款并举报';coverEl.appendChild(nt);}
+  if(TITLE.showSettings!==false){
+    var _sb=document.createElement('button');
+    _sb.textContent='⚙ 设置';
+    _sb.style.cssText='position:absolute;right:16px;bottom:14px;z-index:5;font-size:.8em;padding:.4em .95em;background:rgba(0,0,0,.55);color:#fff;border:2px solid rgba(255,255,255,.5);cursor:pointer;font-family:inherit';
+    _sb.onclick=function(ev){ if(ev&&ev.stopPropagation)ev.stopPropagation(); openSettingsPanel(); };
+    coverEl.appendChild(_sb);
+  }
   stage.appendChild(coverEl);
   if(TITLE.bgm&&auds[TITLE.bgm]){try{playBgm(TITLE.bgm,{volume:(TITLE.bgmVolume!==undefined?TITLE.bgmVolume:0.6)});}catch(e){}}
 }
@@ -10240,7 +10415,7 @@ document.querySelectorAll('#displayMode button').forEach(btn => {
   };
 });
 
-safeBind('#btnPlay', startPlaying);
+safeBind('#btnPlay', startPlayFlow);
 safeBind('#btnStop', stopPlaying);
 function refreshAutoControls(){
   $('#autoPlayBtn').classList.add('show');
@@ -11091,6 +11266,10 @@ safeBind('#setDemoEmpty', () => {
   showConfirm('清空剧本', '确定清空当前剧本内容？可以用 ↶ 撤销恢复。', () => { loadDemoScript('empty'); settingsModal.hidden = true; });
 });
 safeBind('#reopenWelcome', () => { settingsModal.hidden = true; setTimeout(openWelcome, 120); });
+(function(){
+  const pfc = $('#playFromCoverChk');
+  if (pfc) pfc.addEventListener('change', () => { settings.playFromCover = pfc.checked; saveSettings(); });
+})();
 safeBind('#reopenNotice', () => {
   const m = $('#noticeModal'); if (!m) return;
   const chk = $('#noticeAgree'), ok = $('#noticeOk');
@@ -11882,7 +12061,7 @@ safeBind('#endingGen', () => {
 function defaultCover(){
   return {
     enabled: false, bgImage: '', bgColor: '#05060c', overlay: 0.35,
-    title: '', titleImage: '', subtitle: '', titleColor: '#ffffff', titleSize: 2.8, showVersion: true,
+    title: '', titleImage: '', subtitle: '', titleColor: '#ffffff', titleSize: 2.8, titleX: 50, titleY: 26, titleFont: '', showVersion: true, showSettings: true,
     saveUI: { title: '存档 / 读档', bg: '#000000', text: '#ffffff', border: '#ffffff', accent: '#7dfba0' },
     buttons: [
       { text:'开始游戏', action:'start', x:50, y:62, w:220, h:52, fontSize:0.95, color:'#ffffff', bg:'rgba(0,0,0,.65)', border:'#ffffff', radius:0, effect:'invert', mode:'style', imgNormal:'', imgPress:'' },
@@ -11926,20 +12105,22 @@ function renderCoverPreview(){
   const t = coverDraft;
   sc.style.background = t.bgImage ? ('url("' + t.bgImage + '") center/cover no-repeat') : (t.bgColor || '#05060c');
   sc.innerHTML = '<div style="position:absolute;inset:0;background:#000;opacity:' + (t.overlay || 0) + '"></div>';
+  const _tx = (t.titleX !== undefined ? t.titleX : 50), _ty = (t.titleY !== undefined ? t.titleY : 26);
+  const _tf = t.titleFont ? ('font-family:' + t.titleFont + ';') : '';
   if (t.titleImage){
     const im = document.createElement('img');
     im.src = t.titleImage;
-    im.style.cssText = 'position:absolute;left:50%;top:32%;transform:translate(-50%,-50%);max-width:60%;max-height:34%';
+    im.style.cssText = 'position:absolute;left:' + _tx + '%;top:' + _ty + '%;transform:translate(-50%,-50%);max-width:60%;max-height:34%';
     sc.appendChild(im);
   } else {
     const tt = document.createElement('div');
-    tt.style.cssText = 'position:absolute;left:50%;top:28%;transform:translateX(-50%);white-space:nowrap;color:' + (t.titleColor||'#fff') + ';font-size:' + Math.round((t.titleSize||2.8)*16) + 'px;letter-spacing:.12em';
+    tt.style.cssText = 'position:absolute;left:' + _tx + '%;top:' + _ty + '%;transform:translateX(-50%);white-space:nowrap;color:' + (t.titleColor||'#fff') + ';font-size:' + Math.round((t.titleSize||2.8)*16) + 'px;letter-spacing:.12em;' + _tf;
     tt.textContent = t.title || projectName || '视觉小说';
     sc.appendChild(tt);
   }
   if (t.subtitle){
     const sb = document.createElement('div');
-    sb.style.cssText = 'position:absolute;left:50%;top:43%;transform:translateX(-50%);white-space:nowrap;font-size:16px;color:' + (t.titleColor||'#fff') + ';opacity:.75;letter-spacing:.1em';
+    sb.style.cssText = 'position:absolute;left:' + _tx + '%;top:' + ((parseFloat(_ty) || 26) + 15) + '%;transform:translateX(-50%);white-space:nowrap;font-size:16px;color:' + (t.titleColor||'#fff') + ';opacity:.75;letter-spacing:.1em;' + _tf;
     sb.textContent = t.subtitle;
     sc.appendChild(sb);
   }
@@ -12002,6 +12183,9 @@ function renderCoverProps(){
   h += '<div class="coverRow"><label>副标题</label><input type="text" id="cvSub" value="' + escapeHtml(t.subtitle||'') + '"></div>';
   h += '<div class="coverRow"><label>颜色</label>' + colorInput('cvTitleColor', t.titleColor) + '</div>';
   h += '<div class="coverRow"><label>字号</label><input type="range" id="cvTitleSize" min="1.2" max="5" step="0.1" value="' + (t.titleSize||2.8) + '"><span class="coverVal" id="cvTitleSizeVal">' + (t.titleSize||2.8).toFixed(1) + 'em</span></div>';
+  h += '<div class="coverRow"><label>水平</label><input type="range" id="cvTitleX" min="0" max="100" step="0.5" value="' + (t.titleX!==undefined?t.titleX:50) + '"><span class="coverVal" id="cvTitleXVal">' + Math.round(t.titleX!==undefined?t.titleX:50) + '%</span></div>';
+  h += '<div class="coverRow"><label>垂直</label><input type="range" id="cvTitleY" min="0" max="90" step="0.5" value="' + (t.titleY!==undefined?t.titleY:26) + '"><span class="coverVal" id="cvTitleYVal">' + Math.round(t.titleY!==undefined?t.titleY:26) + '%</span></div>';
+  h += '<div class="coverRow"><label>字体</label><input type="text" id="cvTitleFont" value="' + escapeHtml(t.titleFont||'') + '" placeholder="留空=默认（如 serif / 楷体）"></div>';
   h += '<div class="coverSec">封面音乐 / 变化</div>';
   const audioNames = Object.keys(assets.audio);
   h += '<div class="coverRow"><label>音乐</label><select id="cvBgm"><option value="">（无）</option>' + audioNames.map(n=>'<option value="'+escapeHtml(n)+'"'+(t.bgm===n?' selected':'')+'>'+escapeHtml(n)+'</option>').join('') + '</select></div>';
@@ -12070,6 +12254,12 @@ function renderCoverProps(){
   const sb = $('#cvSub'); if (sb) sb.addEventListener('input', () => { coverDraft.subtitle = sb.value; rebind(); });
   const ts = $('#cvTitleSize');
   if (ts) ts.addEventListener('input', () => { coverDraft.titleSize = parseFloat(ts.value); const v=$('#cvTitleSizeVal'); if(v) v.textContent = parseFloat(ts.value).toFixed(1)+'em'; rebind(); });
+  const tX = $('#cvTitleX');
+  if (tX) tX.addEventListener('input', () => { coverDraft.titleX = parseFloat(tX.value); const v=$('#cvTitleXVal'); if(v) v.textContent = Math.round(parseFloat(tX.value))+'%'; rebind(); });
+  const tY = $('#cvTitleY');
+  if (tY) tY.addEventListener('input', () => { coverDraft.titleY = parseFloat(tY.value); const v=$('#cvTitleYVal'); if(v) v.textContent = Math.round(parseFloat(tY.value))+'%'; rebind(); });
+  const tF = $('#cvTitleFont');
+  if (tF) tF.addEventListener('input', () => { coverDraft.titleFont = tF.value; rebind(); });
   const bgmSel = $('#cvBgm');
   if (bgmSel) bgmSel.addEventListener('change', () => { coverDraft.bgm = bgmSel.value || ''; renderCoverProps(); });
   const bgmVol = $('#cvBgmVol');
@@ -12177,7 +12367,7 @@ setTimeout(() => {
 })();
 
 setTimeout(() => {
-  safeBind('#btnPlay', startPlaying);
+  safeBind('#btnPlay', startPlayFlow);
   safeBind('#btnStop', stopPlaying);
   safeBind('#btnInteract', openInteractModal);
   safeBind('#btnNewChar', openNewCharModal);
