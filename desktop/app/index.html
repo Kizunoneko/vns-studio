@@ -1553,6 +1553,7 @@ body.theme-paper .aboutUpdated{color:#8a7c62;border-left-color:#d5c9b0}
 @check 密码 == 1234 -> door_ok
 @set 错误次数 0 / @add 错误次数 1
 @check 错误次数 >= 5 -> bad_end
+@title                    // 回到标题界面（选项可写 - 回到标题 -> @title）
 @end 圆满结局</pre>
         <h3>🎮 互动场景（新手看这里）</h3>
         <p>1. 「素材」面板 → <b>🎮 打开互动场景制作器</b><br>
@@ -1692,7 +1693,7 @@ body.theme-paper .aboutUpdated{color:#8a7c62;border-left-color:#d5c9b0}
       <div class="aboutTitle" id="aboutTitle">✦ 关于作者</div>
       <div class="aboutRow"><span>作者</span><b>@Teasssss</b></div>
       <div class="aboutRow"><span>辅助制作工具</span><b>Deepseek</b></div>
-      <div class="aboutRow"><span>版本</span><b class="aboutVer" id="aboutVer" title="多戳几下看看……">v7.6.1</b><span class="aboutUpdated" id="aboutUpdated">2026-11-12 更新</span></div>
+      <div class="aboutRow"><span>版本</span><b class="aboutVer" id="aboutVer" title="多戳几下看看……">v7.6.2</b><span class="aboutUpdated" id="aboutUpdated">2026-11-12 更新</span></div>
       <div class="aboutQuote">“每一个像素，都是你亲手写下的世界。”<br>—— 把故事讲出来的人，永远是作者。</div>
       <div class="aboutBtns">
         <button id="eggCat">🐱 摸一下</button>
@@ -3672,6 +3673,11 @@ function execCmd(n){
       playCredits(() => { if (vm.running) next(); });
       return 'stop';
     }
+    case 'title': {
+      vm.returningTitle = true;
+      setTimeout(toTitleFromScript, 240);
+      return 'stop';
+    }
     case 'bgm': {
       if (!n.args.length) break;
       const m = matchAudioName(n.args);
@@ -4029,6 +4035,10 @@ function showChoices(opts){
       choicesEl.classList.remove('show');
       choicesEl.innerHTML = '';
       vm.awaitingChoice = false;
+      if (o.target && (o.target === '@title' || o.target === '标题' || String(o.target).toLowerCase() === 'title')){
+        toTitleFromScript();
+        return;
+      }
       if (o.target && vm.labels[o.target] !== undefined){ vm.pc = vm.labels[o.target]; vm.allowLabel = o.target; }
       else if (o.target){ showToast('选项指向的标签「' + o.target + '」不存在，已停下', 'warn', 3200); endWithCredits('END', '—— 选项指向的标签不存在 ——'); return; }
       next();
@@ -4162,6 +4172,14 @@ function advance(){
 function applyModeToBody(){ document.body.classList.toggle('mode-avatar', displayMode === 'avatar'); }
 
 function hidePlayCover(){ const el = document.getElementById('playCover'); if (el) el.remove(); }
+function toTitleFromScript(){
+  try { stopPlaying(); } catch(e){}
+  vm.returningTitle = false;
+  setTimeout(() => {
+    try { showPlayCover(); } catch(e){}
+    showToast('已回到标题界面', 'ok', 1800);
+  }, 30);
+}
 function showPlayCover(){
   hidePlayCover();
   const t = Object.assign({}, defaultCover(), titleScreen || {});
@@ -4242,7 +4260,7 @@ function startPlaying(opts){
   vm.runNo = (_runData.clears || 0) + 1;
   vm.vars['周目'] = vm.runNo; vm.vars['通关次数'] = _runData.clears || 0;
   vm.chosen = []; vm.sayEnded = false; vm.choiceTimer = null;
-  vm.day = 0; vm.speaker = null; vm.choiceLog = []; vm.awaitingImage = false; vm.checkedEnding = false;
+  vm.day = 0; vm.speaker = null; vm.choiceLog = []; vm.awaitingImage = false; vm.checkedEnding = false; vm.returningTitle = false;
   vm.hotspotCounts = {}; vm.visitedTags = new Set();
   vm.currentSceneName = null; vm.currentPart = 0; vm.textColor = null;
   vm.fxTimers = {}; vm.charLayerVisible = true; vm.currentBgm = null;
@@ -8884,7 +8902,10 @@ safeBind('#featureToggle', () => {
 });
 
 const CHANGELOG = [
-  { version: 'v7.6', date: '2026-12-13', title: '台词局部改色 + 封面自由排版 (ﾉ>ω<)ﾉ', current: true, items: [
+  { version: 'v7.6.2', date: '2026-12-13', title: '回到标题界面', current: true, items: [
+    { tag: 'add', text: '🏠 新增 <code>@title</code>：剧情中途返回标题界面；选项可以直接写 <code>- 回到标题 -> @title</code>（没做封面时等同于重新开始）' },
+  ]},
+  { version: 'v7.6', date: '2026-12-13', title: '台词局部改色 + 封面自由排版 (ﾉ>ω<)ﾉ', items: [
     { tag: 'add', text: '🖍 台词改色重做：在「台词」面板里选区改色 / 整句改色，写法是 [c:#ff6b6b]这几个字[/c]，导出游戏同样生效' },
     { tag: 'add', text: '🎬 封面标题可以拖动位置（水平/垂直）、换字号/颜色/字体，按钮也能调宽高与字号' },
     { tag: 'add', text: '▶ 播放新增「先显示封面」开关：按完整游戏流程从封面开始，不再每次询问' },
@@ -9860,7 +9881,7 @@ function showChoices(opts){
       if(tid)clearInterval(tid);
       if(chosenChoices.indexOf(o.text)<0)chosenChoices.push(o.text);choiceLog.push({day:curDay||0,text:o.text});
       choicesEl.classList.remove('show');choicesEl.innerHTML='';vm.awaitingChoice=false;
-      if(o.target&&vm.labels[o.target]!==undefined){vm.pc=vm.labels[o.target];vm.allowLabel=o.target;}else if(o.target){endWithCredits('END','—— 选项指向的标签不存在 ——');return;}
+      if(o.target&&(o.target==='@title'||o.target==='标题'||String(o.target).toLowerCase()==='title')){goTitle();return;}if(o.target&&vm.labels[o.target]!==undefined){vm.pc=vm.labels[o.target];vm.allowLabel=o.target;}else if(o.target){endWithCredits('END','—— 选项指向的标签不存在 ——');return;}
       next();
     };
     choicesEl.appendChild(b);
@@ -9873,7 +9894,7 @@ function imgDwell(n){if(vm.fastForwardTo)return false;if(vm.pc>=vm.nodes.length)
 function holdEnd(title,sub){if(vm.ending)return 'stop';vm.ending=true;vm.endTitle=title||'END';vm.endSub=sub||'—— 故事到这里就结束了 ——';vm.endHoldClick=!!vm.cgShowing&&!vm.fastForwardTo;if(vm.endTimer){clearTimeout(vm.endTimer);vm.endTimer=null;}if(vm.endHoldClick){hint.classList.add('show');}else{vm.endTimer=setTimeout(fireEnd,900);}return 'stop';}
 function fireEnd(){if(!vm.ending)return;if(vm.endTimer){clearTimeout(vm.endTimer);vm.endTimer=null;}vm.ending=false;vm.endHoldClick=false;hint.classList.remove('show');endEl.classList.toggle('oncg',!!vm.cgShowing);endWithCredits(vm.endTitle||'END',vm.endSub);}
 function endWithCredits(title,sub){if((credits.items||[]).some(function(it){return it.text||it.image;})&&!creditsShown){creditsShown=true;playCredits(function(){endStory(title,sub);});}else endStory(title,sub);}
-function execCmd(n){switch(n.cmd){case 'bg':vm.cgShowing=false;setBg(n.args[0]||'',n.args[1]||'fade');if(imgDwell(n))return 'stop';break;case 'cg':vm.cgShowing=true;setBg(n.args[0]||'',n.args[1]||'fade');if(imgDwell(n))return 'stop';break;case 'name':speakerOverride=n.args.join(' ').trim()||null;break;case 'day':{var _d=parseInt(n.args[0],10);if(!isNaN(_d)&&_d>0)curDay=_d;showDayBanner(curDay,n.args.slice(1).join(' ').trim());break;}case 'show':{var name=n.args[0]||'';var ce=chs[name]&&chs[name].expressions?Object.keys(chs[name].expressions):[];var pos='中',expr=null,anim=null,posSeen=false;n.args.slice(1).forEach(function(a){if(!posSeen&&(POS_NORMAL[a]||POS_WIDE[a])){pos=a;posSeen=true;}else if(ce.indexOf(a)>=0&&!expr)expr=a;else if(!expr)expr=a;});showChar(name,pos,expr,anim);break;}case 'hide':{var _hs2=n.args.filter(Boolean);_hs2.forEach(function(nm){hideChar(nm);});break;}case 'only':{var _keep2={};n.args.filter(Boolean).forEach(function(nm){_keep2[nm]=1;});Object.keys(shown).forEach(function(nm){if(!_keep2[nm])hideChar(nm);});break;}case 'hideall':clearChars();break;case 'charlayer':{var st=(n.args[0]||'on').toLowerCase();var off=['off','关','0','hide','hidden'].indexOf(st)>=0;chars.style.display=off?'none':'';charLayerVisible=!off;break;}case 'dialogpos':{var v=(n.args[0]||'bottom').toLowerCase();dlg.classList.remove('top','mid');if(v==='top'||v==='上'||v==='顶')dlg.classList.add('top');else if(v==='middle'||v==='mid'||v==='中'||v==='中间')dlg.classList.add('mid');break;}case 'dialogbox':{var v2=(n.args[0]||'on').toLowerCase();var off2=['off','关','0','hide','hidden'].indexOf(v2)>=0;dlg.classList.toggle('hidebox',off2);break;}case 'fadeblack':{var v3=(n.args[0]||'on').toLowerCase();if(v3==='off'||v3==='关'){fadeBlack=false;setFb(0);}else{fadeBlack=true;var st2=parseFloat(n.args[1]);if(!isNaN(st2)&&st2>0&&st2<=1)fadeBlackStep=st2;}break;}case 'credits':{creditsShown=true;playCredits(function(){if(vm.running)next();});return 'stop';}case 'bgm':{if(!n.args.length)break;var m=matchAudio(n.args);if(!m){notify('未找到音频：'+n.args.join(' '));break;}var rest=n.args.slice(m.consumed);var loop=true,volume,fadeIn;for(var i=0;i<rest.length;i++){var l=rest[i].toLowerCase();if(l==='once'||l==='single')loop=false;else if(l==='fade'){var s=parseFloat(rest[i+1]);if(!isNaN(s)&&s>0){fadeIn=s*1000;i++;}}else{var v4=parseFloat(l);if(!isNaN(v4)&&volume===undefined)volume=v4;}}playBgm(m.name,{once:!loop,volume:volume,fadeIn:fadeIn});break;}case 'sfx':{if(!n.args.length)break;var m2=matchAudio(n.args);if(!m2){notify('未找到音效：'+n.args.join(' '));break;}var rest2=n.args.slice(m2.consumed);var volume2,fadeIn2;for(var j=0;j<rest2.length;j++){var l2=rest2[j].toLowerCase();if(l2==='fade'){var s2=parseFloat(rest2[j+1]);if(!isNaN(s2)&&s2>0){fadeIn2=s2*1000;j++;}}else{var v5=parseFloat(l2);if(!isNaN(v5)&&volume2===undefined)volume2=v5;}}playSfx(m2.name,volume2,fadeIn2);break;}case 'stopbgm':case 'stopaudio':stopAll();break;case 'textcolor':textColor=n.args[0]?n.args[0]:null;break;case 'jump':if(n.args[0] in vm.labels){vm.pc=vm.labels[n.args[0]];vm.allowLabel=n.args[0];}break;case 'get':if(n.args[0]&&inv.indexOf(n.args[0])<0){inv.push(n.args[0]);showItemToast(n.args[0]);}renderHotspots();break;
+function execCmd(n){switch(n.cmd){case 'bg':vm.cgShowing=false;setBg(n.args[0]||'',n.args[1]||'fade');if(imgDwell(n))return 'stop';break;case 'cg':vm.cgShowing=true;setBg(n.args[0]||'',n.args[1]||'fade');if(imgDwell(n))return 'stop';break;case 'name':speakerOverride=n.args.join(' ').trim()||null;break;case 'day':{var _d=parseInt(n.args[0],10);if(!isNaN(_d)&&_d>0)curDay=_d;showDayBanner(curDay,n.args.slice(1).join(' ').trim());break;}case 'show':{var name=n.args[0]||'';var ce=chs[name]&&chs[name].expressions?Object.keys(chs[name].expressions):[];var pos='中',expr=null,anim=null,posSeen=false;n.args.slice(1).forEach(function(a){if(!posSeen&&(POS_NORMAL[a]||POS_WIDE[a])){pos=a;posSeen=true;}else if(ce.indexOf(a)>=0&&!expr)expr=a;else if(!expr)expr=a;});showChar(name,pos,expr,anim);break;}case 'hide':{var _hs2=n.args.filter(Boolean);_hs2.forEach(function(nm){hideChar(nm);});break;}case 'only':{var _keep2={};n.args.filter(Boolean).forEach(function(nm){_keep2[nm]=1;});Object.keys(shown).forEach(function(nm){if(!_keep2[nm])hideChar(nm);});break;}case 'hideall':clearChars();break;case 'charlayer':{var st=(n.args[0]||'on').toLowerCase();var off=['off','关','0','hide','hidden'].indexOf(st)>=0;chars.style.display=off?'none':'';charLayerVisible=!off;break;}case 'dialogpos':{var v=(n.args[0]||'bottom').toLowerCase();dlg.classList.remove('top','mid');if(v==='top'||v==='上'||v==='顶')dlg.classList.add('top');else if(v==='middle'||v==='mid'||v==='中'||v==='中间')dlg.classList.add('mid');break;}case 'dialogbox':{var v2=(n.args[0]||'on').toLowerCase();var off2=['off','关','0','hide','hidden'].indexOf(v2)>=0;dlg.classList.toggle('hidebox',off2);break;}case 'fadeblack':{var v3=(n.args[0]||'on').toLowerCase();if(v3==='off'||v3==='关'){fadeBlack=false;setFb(0);}else{fadeBlack=true;var st2=parseFloat(n.args[1]);if(!isNaN(st2)&&st2>0&&st2<=1)fadeBlackStep=st2;}break;}case 'credits':{creditsShown=true;playCredits(function(){if(vm.running)next();});return 'stop';}case 'title':{vm.running=false;setTimeout(function(){goTitle();},240);return 'stop';}case 'bgm':{if(!n.args.length)break;var m=matchAudio(n.args);if(!m){notify('未找到音频：'+n.args.join(' '));break;}var rest=n.args.slice(m.consumed);var loop=true,volume,fadeIn;for(var i=0;i<rest.length;i++){var l=rest[i].toLowerCase();if(l==='once'||l==='single')loop=false;else if(l==='fade'){var s=parseFloat(rest[i+1]);if(!isNaN(s)&&s>0){fadeIn=s*1000;i++;}}else{var v4=parseFloat(l);if(!isNaN(v4)&&volume===undefined)volume=v4;}}playBgm(m.name,{once:!loop,volume:volume,fadeIn:fadeIn});break;}case 'sfx':{if(!n.args.length)break;var m2=matchAudio(n.args);if(!m2){notify('未找到音效：'+n.args.join(' '));break;}var rest2=n.args.slice(m2.consumed);var volume2,fadeIn2;for(var j=0;j<rest2.length;j++){var l2=rest2[j].toLowerCase();if(l2==='fade'){var s2=parseFloat(rest2[j+1]);if(!isNaN(s2)&&s2>0){fadeIn2=s2*1000;j++;}}else{var v5=parseFloat(l2);if(!isNaN(v5)&&volume2===undefined)volume2=v5;}}playSfx(m2.name,volume2,fadeIn2);break;}case 'stopbgm':case 'stopaudio':stopAll();break;case 'textcolor':textColor=n.args[0]?n.args[0]:null;break;case 'jump':if(n.args[0] in vm.labels){vm.pc=vm.labels[n.args[0]];vm.allowLabel=n.args[0];}break;case 'get':if(n.args[0]&&inv.indexOf(n.args[0])<0){inv.push(n.args[0]);showItemToast(n.args[0]);}renderHotspots();break;
   case 'use':if(n.args[0]){var uix=inv.indexOf(n.args[0]);if(uix>=0){inv.splice(uix,1);showItemToast(n.args[0],'lost');}}renderHotspots();break;
   case 'endsay':dlg.classList.remove('show');nameEl.style.display='none';textEl.textContent='';hint.classList.remove('show');vm.sayEnded=true;break;
   case 'timer':{var tsec=parseFloat(n.args[0]);var tix=n.args.indexOf('->');var ttg=tix>0?n.args[tix+1]:null;if(!isNaN(tsec)&&tsec>0)vm.choiceTimer={sec:tsec,target:ttg};break;}
@@ -10061,6 +10082,12 @@ function doCoverAction(a){
 }
 function hideCover(){if(coverEl)coverEl.style.display='none';if(uiBar)uiBar.classList.add('show');}
 function showCover(){if(coverEl)coverEl.style.display='';}
+function goTitle(){
+  try{
+    if(TITLE&&TITLE.enabled){ returnToTitle(); }
+    else { location.reload(); }
+  }catch(e){ try{ location.reload(); }catch(e2){} }
+}
 function returnToTitle(){
   try{ closePanel(); }catch(e){}
   try{ stopAll(); }catch(e){}
