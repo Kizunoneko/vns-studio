@@ -1693,7 +1693,7 @@ body.theme-paper .aboutUpdated{color:#8a7c62;border-left-color:#d5c9b0}
       <div class="aboutTitle" id="aboutTitle">✦ 关于作者</div>
       <div class="aboutRow"><span>作者</span><b>@Teasssss</b></div>
       <div class="aboutRow"><span>辅助制作工具</span><b>Deepseek</b></div>
-      <div class="aboutRow"><span>版本</span><b class="aboutVer" id="aboutVer" title="多戳几下看看……">v7.6.2</b><span class="aboutUpdated" id="aboutUpdated">2026-11-12 更新</span></div>
+      <div class="aboutRow"><span>版本</span><b class="aboutVer" id="aboutVer" title="多戳几下看看……">v7.6.3</b><span class="aboutUpdated" id="aboutUpdated">2026-11-12 更新</span></div>
       <div class="aboutQuote">“每一个像素，都是你亲手写下的世界。”<br>—— 把故事讲出来的人，永远是作者。</div>
       <div class="aboutBtns">
         <button id="eggCat">🐱 摸一下</button>
@@ -6889,7 +6889,28 @@ function openSheet(type){
     sheetBody.innerHTML = `<div class="hintTip" style="margin:0">播放到这里会先滚动致谢表再继续。致谢表内容请在顶部「🎞 致谢表」里编辑。</div>`;
   }
 }
+function detectMissingLabels(text){
+  try {
+    const labels = parseScript(scriptInput.value).labels;
+    const found = [];
+    String(text || '').split('\n').forEach(line => {
+      const s = line.trim();
+      const m = s.match(/(?:->|→)\s*(\S+)\s*$/);
+      if (m) found.push(m[1]);
+      const j = s.match(/^@jump\s+(\S+)/i);
+      if (j) found.push(j[1]);
+    });
+    return [...new Set(found)].filter(n => n && n !== '@title' && !/^(标题|title)$/i.test(n) && labels[n] === undefined);
+  } catch(e){ return []; }
+}
+function appendMissingLabels(names){
+  if (!names || !names.length) return;
+  const cur = scriptInput.value.replace(/\s*$/, '');
+  commitScriptChange(cur + (cur ? '\n\n' : '') + names.map(n => '::' + n).join('\n\n'));
+  showToast('已自动创建标签：' + names.join('、'), 'ok', 3000);
+}
 function insertAtCursor(text){
+  const _missing = detectMissingLabels(text);
   /* 条目编辑模式：选中某条时，插到该条下面 */
   if (scriptViewMode === 'items' && selectedItemIdx >= 0){
     const list = buildScriptItems();
@@ -6904,7 +6925,8 @@ function insertAtCursor(text){
       commitScriptChange(itemsToScript(list));
       selectedItemIdx = selectedItemIdx + 1;
       renderScriptItems();
-      showToast('已插入到选中条目下方', 'ok', 1600);
+      if (_missing.length) appendMissingLabels(_missing);
+      else showToast('已插入到选中条目下方', 'ok', 1600);
       return;
     }
   }
@@ -6918,6 +6940,7 @@ function insertAtCursor(text){
   commitScriptChange(newValue);
   const pos = before.length + insert.length;
   ta.setSelectionRange(pos, pos); ta.focus();
+  if (_missing.length) appendMissingLabels(_missing);
 }
 function doInsert(){
   let text = '';
@@ -6942,6 +6965,7 @@ function doInsert(){
       }
     } else text = lines.join('\n');
   } else if (sheetType === 'choice'){
+    /* 目标标签留空或不存在的，插入时自动创建 */
     const c1 = $('#c1').value.trim(), t1 = $('#t1').value.trim(), c2 = $('#c2').value.trim(), t2 = $('#t2').value.trim();
     const lines = [];
     if (c1) lines.push(`- ${c1}${t1 ? ' -> ' + t1 : ''}`);
@@ -8902,7 +8926,11 @@ safeBind('#featureToggle', () => {
 });
 
 const CHANGELOG = [
-  { version: 'v7.6.2', date: '2026-12-13', title: '回到标题界面', current: true, items: [
+  { version: 'v7.6.3', date: '2026-12-13', title: '标签自动创建 + 条目单独改标签', current: true, items: [
+    { tag: 'add', text: '🏷 插入选项 / @jump 时，目标标签不存在会自动在剧本末尾创建同名 ::标签，并提示创建了哪些' },
+    { tag: 'add', text: '✎ 条目编辑新增「跳转标签」输入框：选项的目标和 @jump 的目标可以单独改，不用动整行文字' },
+  ]},
+  { version: 'v7.6.2', date: '2026-12-13', title: '回到标题界面', items: [
     { tag: 'add', text: '🏠 新增 <code>@title</code>：剧情中途返回标题界面；选项可以直接写 <code>- 回到标题 -> @title</code>（没做封面时等同于重新开始）' },
   ]},
   { version: 'v7.6', date: '2026-12-13', title: '台词局部改色 + 封面自由排版 (ﾉ>ω<)ﾉ', items: [
@@ -10602,15 +10630,62 @@ function openItemEdit(idx){
   const ta = document.createElement('textarea');
   ta.value = it.lines.join('\n');
   ta.style.cssText = 'font-family:inherit;font-size:12.5px;color:#fff;background:#0d0d12;border:2px solid #4a4a58;padding:10px;min-height:160px;resize:vertical;outline:none;line-height:1.7';
+  const labelRows = [];
+  it.lines.forEach((ln, li) => {
+    const m = ln.match(/^\s*[-*]\s*[\s\S]*?\s*(?:->|→)\s*(\S+)\s*$/);
+    const j = ln.match(/^\s*@jump\s+(\S+)\s*$/i);
+    if (m) labelRows.push({ li, label: m[1], mode: 'choice' });
+    else if (j) labelRows.push({ li, label: j[1], mode: 'jump' });
+  });
+  let labelBox = null;
+  if (labelRows.length){
+    labelBox = document.createElement('div');
+    labelBox.style.cssText = 'display:flex;flex-direction:column;gap:6px;border-top:1px solid #33333f;padding-top:10px';
+    const h = document.createElement('div');
+    h.style.cssText = 'font-size:11.5px;color:#9a9aae';
+    h.textContent = '跳转标签（只改目标，不用动上面那行）';
+    labelBox.appendChild(h);
+    labelRows.forEach(r => {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;align-items:center;gap:8px';
+      const tag = document.createElement('span');
+      tag.style.cssText = 'font-size:11px;color:#7a7a8c;flex:none';
+      tag.textContent = (r.mode === 'jump' ? '@jump' : '选项') + ' #' + (r.li + 1);
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.value = r.label;
+      inp.style.cssText = 'flex:1;padding:6px 8px;background:#0d0d12;border:2px solid #4a4a58;color:#fff;font-family:inherit;font-size:12px;outline:none';
+      r.input = inp;
+      row.append(tag, inp);
+      labelBox.appendChild(row);
+    });
+  }
   const foot = document.createElement('div');
   foot.style.cssText = 'display:flex;justify-content:flex-end;gap:10px';
   const cancel = document.createElement('button'); cancel.textContent = '取消';
   const ok = document.createElement('button'); ok.className = 'primary'; ok.textContent = '保存';
   const close = () => overlay.remove();
   cancel.onclick = close;
-  ok.onclick = () => { items[idx].lines = ta.value.split('\n'); commitScriptChange(itemsToScript(items)); close(); };
+  ok.onclick = () => {
+    let lines = ta.value.split('\n');
+    labelRows.forEach(r => {
+      const v = (r.input.value || '').trim();
+      if (!v || lines[r.li] === undefined) return;
+      if (r.mode === 'choice') lines[r.li] = lines[r.li].replace(/(?:->|→)\s*\S+\s*$/, '-> ' + v);
+      else lines[r.li] = lines[r.li].replace(/^(\s*@jump\s+)\S+/, '$1' + v);
+    });
+    items[idx].lines = lines;
+    commitScriptChange(itemsToScript(items));
+    const labels = parseScript(scriptInput.value).labels;
+    const missing = [...new Set(labelRows.map(r => (r.input.value || '').trim()))]
+      .filter(v => v && v !== '@title' && !/^(标题|title)$/i.test(v) && labels[v] === undefined);
+    if (missing.length) appendMissingLabels(missing);
+    close();
+  };
   overlay.onclick = e => { if (e.target === overlay) close(); };
-  foot.append(cancel, ok); card.append(title, ta, foot); overlay.appendChild(card);
+  foot.append(cancel, ok); card.append(title, ta);
+  if (labelBox) card.appendChild(labelBox);
+  card.append(foot); overlay.appendChild(card);
   document.body.appendChild(overlay);
   ta.focus();
 }
