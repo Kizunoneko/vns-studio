@@ -1427,7 +1427,10 @@ body.theme-paper .aboutUpdated{color:#8a7c62;border-left-color:#d5c9b0}
           <button id="nodeNext" title="下一个节点">›</button>
         </div>
         <textarea id="nodeContent" spellcheck="false" placeholder="此节点的内容（不含 ::标签 行）"></textarea>
+        <div class="scriptItems" id="nodeItems" style="display:none"></div>
         <div class="nodeEditorBar">
+          <button id="nodeViewText" class="primary">📝 文本</button>
+          <button id="nodeViewItems">📋 条目</button>
           <button id="nodeSave" class="primary">💾 保存此节点</button>
           <button id="nodeNew">＋ 新建节点</button>
           <button id="nodeDelete" class="danger">✕ 删除节点</button>
@@ -1693,7 +1696,7 @@ body.theme-paper .aboutUpdated{color:#8a7c62;border-left-color:#d5c9b0}
       <div class="aboutTitle" id="aboutTitle">✦ 关于作者</div>
       <div class="aboutRow"><span>作者</span><b>@Teasssss</b></div>
       <div class="aboutRow"><span>辅助制作工具</span><b>Deepseek</b></div>
-      <div class="aboutRow"><span>版本</span><b class="aboutVer" id="aboutVer" title="多戳几下看看……">v7.6.3</b><span class="aboutUpdated" id="aboutUpdated">2026-11-12 更新</span></div>
+      <div class="aboutRow"><span>版本</span><b class="aboutVer" id="aboutVer" title="多戳几下看看……">v7.6.4</b><span class="aboutUpdated" id="aboutUpdated">2026-11-12 更新</span></div>
       <div class="aboutQuote">“每一个像素，都是你亲手写下的世界。”<br>—— 把故事讲出来的人，永远是作者。</div>
       <div class="aboutBtns">
         <button id="eggCat">🐱 摸一下</button>
@@ -4237,7 +4240,7 @@ function showPlayCover(){
   stage.appendChild(cv);
 }
 function startPlayFlow(){
-  if (settings.playFromCover){
+  if (settings.playFromCover || (titleScreen && titleScreen.enabled)){
     showPlayCover();
     return;
   }
@@ -6607,6 +6610,7 @@ function openSaySheet(presetChar){
       </div>
       <div class="sayRight">
         <label>发言角色<select id="fSpeaker"><option value="">（旁白）</option>${options}</select></label>
+        <label>自定义名字（不用创建角色）<input type="text" id="fSpeakerName" placeholder="留空=没有说话者；例：路人 / 旁白" autocomplete="off"></label>
         <div id="coSpeakersWrap" style="display:none;flex-direction:column;gap:6px">
           <div id="coSpeakersList" style="display:flex;flex-direction:column;gap:4px"></div>
           <button id="addCoSpeaker" style="padding:5px 10px;font-size:11px;box-shadow:none;align-self:flex-start">➕ 添加共同发言角色</button>
@@ -6963,7 +6967,10 @@ function doInsert(){
         const pos = $('#fSayPos') ? $('#fSayPos').value : '中';
         text = `@show ${main} ${pos}${exPart}${animPart}\n` + text;
       }
-    } else text = lines.join('\n');
+    } else {
+      const cname = ($('#fSpeakerName') && $('#fSpeakerName').value.trim()) || '';
+      text = cname ? lines.map(l => cname + '：' + l).join('\n') : lines.join('\n');
+    }
   } else if (sheetType === 'choice'){
     /* 目标标签留空或不存在的，插入时自动创建 */
     const c1 = $('#c1').value.trim(), t1 = $('#t1').value.trim(), c2 = $('#c2').value.trim(), t2 = $('#t2').value.trim();
@@ -7164,6 +7171,8 @@ safeBind('#btnNewFlowBranch', () => {
     appendNewBranch(label); renderBranches();
   });
 });
+safeBind('#nodeViewText', () => setNodeItemMode(false));
+safeBind('#nodeViewItems', () => setNodeItemMode(true));
 safeBind('#btnFlowWindow', openFlowViewer);
 safeBind('#btnFlowFit', () => { flowZoomMode = 'fit'; renderBranchFlow(); });
 safeBind('#btnFlowFull', () => { flowZoomMode = 'full'; renderBranchFlow(); });
@@ -8926,7 +8935,12 @@ safeBind('#featureToggle', () => {
 });
 
 const CHANGELOG = [
-  { version: 'v7.6.3', date: '2026-12-13', title: '标签自动创建 + 条目单独改标签', current: true, items: [
+  { version: 'v7.6.4', date: '2026-12-13', title: '按节点也能条目编辑 + 封面/说话者修复', current: true, items: [
+    { tag: 'add', text: '📦 「按节点」编辑新增 📝 文本 / 📋 条目 切换：可以像条目视图一样逐条编辑这个节点，跳转标签单独改' },
+    { tag: 'fix', text: '🎬 有「开始界面（封面）」的作品，播放时一定先显示封面（不再依赖开关）' },
+    { tag: 'add', text: '💬 台词面板新增「自定义名字」：不用创建角色也能显示说话者（选旁白时填写）' },
+  ]},
+  { version: 'v7.6.3', date: '2026-12-13', title: '标签自动创建 + 条目单独改标签', items: [
     { tag: 'add', text: '🏷 插入选项 / @jump 时，目标标签不存在会自动在剧本末尾创建同名 ::标签，并提示创建了哪些' },
     { tag: 'add', text: '✎ 条目编辑新增「跳转标签」输入框：选项的目标和 @jump 的目标可以单独改，不用动整行文字' },
   ]},
@@ -10558,8 +10572,9 @@ scriptInput.addEventListener('input', () => {
 /* ===== 剧本条目化编辑 ===== */
 let scriptViewMode = 'text';
 let selectedItemIdx = -1;
-function buildScriptItems(){
-  const lines = scriptInput.value.split('\n');
+function buildScriptItems(){ return itemsFromText(scriptInput.value); }
+function itemsFromText(text){
+  const lines = String(text == null ? '' : text).split('\n');
   const items = [];
   let i = 0;
   while (i < lines.length){
@@ -10579,6 +10594,47 @@ function buildScriptItems(){
 }
 function itemsToScript(items){ return items.map(it => it.lines.join('\n')).join('\n'); }
 function tagLabel(type){ return { say:'台词', cmd:'指令', choice:'选项', label:'标签', comment:'注释' }[type] || '条目'; }
+let nodeItemMode = false;
+function setNodeItemMode(on){
+  nodeItemMode = !!on;
+  const ta = $('#nodeContent'), box = $('#nodeItems');
+  if (!ta || !box) return;
+  ta.style.display = nodeItemMode ? 'none' : '';
+  box.style.display = nodeItemMode ? 'block' : 'none';
+  const bt = $('#nodeViewText'), bi = $('#nodeViewItems');
+  if (bt) bt.classList.toggle('primary', !nodeItemMode);
+  if (bi) bi.classList.toggle('primary', nodeItemMode);
+  if (nodeItemMode) renderNodeItems();
+}
+function writeNodeItems(list){
+  const ta = $('#nodeContent');
+  if (ta) ta.value = list.map(it => it.lines.join('\n')).join('\n');
+  renderNodeItems();
+}
+function renderNodeItems(){
+  const wrap = $('#nodeItems'); if (!wrap) return;
+  wrap.innerHTML = '';
+  const items = itemsFromText(($('#nodeContent') || {}).value || '');
+  items.forEach((it, idx) => {
+    const row = document.createElement('div');
+    row.className = 'scriptItem';
+    const tag = document.createElement('span');
+    tag.className = 'siTag ' + it.type;
+    tag.textContent = tagLabel(it.type);
+    const text = document.createElement('div');
+    text.className = 'siText';
+    text.textContent = it.lines.filter(l => l.trim()).join(' ⏎ ').slice(0, 160);
+    const editBtn = document.createElement('button');
+    editBtn.className = 'siEdit'; editBtn.textContent = '✎';
+    editBtn.onclick = e => { e.stopPropagation(); openItemEditLines(items, idx, writeNodeItems, { autoLabels: false }); };
+    const delBtn = document.createElement('button');
+    delBtn.className = 'siDel del'; delBtn.textContent = '✕';
+    delBtn.onclick = e => { e.stopPropagation(); const list = itemsFromText(($('#nodeContent') || {}).value || ''); list.splice(idx, 1); writeNodeItems(list); };
+    row.append(tag, text, editBtn, delBtn);
+    wrap.appendChild(row);
+  });
+  if (!items.length) wrap.innerHTML = '<div style="font-size:11px;color:#7a7a8c;padding:8px">这个节点还没有内容</div>';
+}
 function renderScriptItems(){
   const wrap = $('#scriptItems'); if (!wrap) return;
   wrap.innerHTML = '';
@@ -10619,6 +10675,10 @@ function renderScriptItems(){
 }
 function openItemEdit(idx){
   const items = buildScriptItems();
+  openItemEditLines(items, idx, list => { commitScriptChange(itemsToScript(list)); }, { autoLabels: true });
+}
+function openItemEditLines(items, idx, onSave, opts){
+  opts = opts || {};
   const it = items[idx];
   if (!it) return;
   const overlay = document.createElement('div');
@@ -10675,11 +10735,13 @@ function openItemEdit(idx){
       else lines[r.li] = lines[r.li].replace(/^(\s*@jump\s+)\S+/, '$1' + v);
     });
     items[idx].lines = lines;
-    commitScriptChange(itemsToScript(items));
-    const labels = parseScript(scriptInput.value).labels;
-    const missing = [...new Set(labelRows.map(r => (r.input.value || '').trim()))]
-      .filter(v => v && v !== '@title' && !/^(标题|title)$/i.test(v) && labels[v] === undefined);
-    if (missing.length) appendMissingLabels(missing);
+    if (typeof onSave === 'function') onSave(items);
+    if (opts.autoLabels){
+      const labels = parseScript(scriptInput.value).labels;
+      const missing = [...new Set(labelRows.map(r => (r.input.value || '').trim()))]
+        .filter(v => v && v !== '@title' && !/^(标题|title)$/i.test(v) && labels[v] === undefined);
+      if (missing.length) appendMissingLabels(missing);
+    }
     close();
   };
   overlay.onclick = e => { if (e.target === overlay) close(); };
@@ -10729,7 +10791,7 @@ function saveNodeContent(){
   commitScriptChange([...lines.slice(0, start), ...newContent, ...lines.slice(end + 1)].join('\n'));
   renderNodeEditor();
 }
-$('#nodeSelect').onchange = e => { currentNodeIdx = parseInt(e.target.value) || 0; renderNodeEditor(); };
+$('#nodeSelect').onchange = e => { currentNodeIdx = parseInt(e.target.value) || 0; renderNodeEditor(); if (typeof nodeItemMode !== 'undefined' && nodeItemMode) renderNodeItems(); };
 $('#nodePrev').onclick = () => { if (currentNodeIdx > 0){ currentNodeIdx--; renderNodeEditor(); } };
 $('#nodeNext').onclick = () => { const n = splitBranches(scriptInput.value).length; if (currentNodeIdx < n - 1){ currentNodeIdx++; renderNodeEditor(); } };
 $('#nodeSave').onclick = saveNodeContent;
