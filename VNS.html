@@ -1696,7 +1696,7 @@ body.theme-paper .aboutUpdated{color:#8a7c62;border-left-color:#d5c9b0}
       <div class="aboutTitle" id="aboutTitle">✦ 关于作者</div>
       <div class="aboutRow"><span>作者</span><b>@Teasssss</b></div>
       <div class="aboutRow"><span>辅助制作工具</span><b>Deepseek</b></div>
-      <div class="aboutRow"><span>版本</span><b class="aboutVer" id="aboutVer" title="多戳几下看看……">v7.6.4</b><span class="aboutUpdated" id="aboutUpdated">2026-11-12 更新</span></div>
+      <div class="aboutRow"><span>版本</span><b class="aboutVer" id="aboutVer" title="多戳几下看看……">v7.6.5</b><span class="aboutUpdated" id="aboutUpdated">2026-11-12 更新</span></div>
       <div class="aboutQuote">“每一个像素，都是你亲手写下的世界。”<br>—— 把故事讲出来的人，永远是作者。</div>
       <div class="aboutBtns">
         <button id="eggCat">🐱 摸一下</button>
@@ -6915,6 +6915,35 @@ function appendMissingLabels(names){
 }
 function insertAtCursor(text){
   const _missing = detectMissingLabels(text);
+  if (scriptViewMode === 'nodes'){
+    const ta = $('#nodeContent');
+    if (ta){
+      const addLines = String(text).split('\n');
+      if (nodeItemMode){
+        const items = itemsFromText(ta.value);
+        const first = addLines.find(l => l.trim()) || '';
+        const type = first.startsWith('::') ? 'label'
+          : first.startsWith('@') ? 'cmd'
+          : ((first.startsWith('//') || first.startsWith('#')) ? 'comment'
+          : ((first.startsWith('- ') || first.startsWith('* ')) ? 'choice' : 'say'));
+        const at = (nodeSelectedIdx >= 0 && nodeSelectedIdx < items.length) ? nodeSelectedIdx + 1 : items.length;
+        items.splice(at, 0, { type, lines: addLines });
+        nodeSelectedIdx = at;
+        writeNodeItems(items);
+      } else {
+        const start = ta.selectionStart;
+        const before = ta.value.slice(0, start), after = ta.value.slice(start);
+        const prefix = (before.length && !before.endsWith('\n')) ? '\n' : '';
+        const suffix = (after.length && !after.startsWith('\n')) ? '\n' : '';
+        const ins = prefix + String(text) + suffix;
+        ta.value = before + ins + after;
+        ta.setSelectionRange(start + ins.length, start + ins.length);
+        ta.focus();
+      }
+      showToast('已插入到当前节点，记得点「💾 保存此节点」', 'ok', 2600);
+      return;
+    }
+  }
   /* 条目编辑模式：选中某条时，插到该条下面 */
   if (scriptViewMode === 'items' && selectedItemIdx >= 0){
     const list = buildScriptItems();
@@ -8935,7 +8964,10 @@ safeBind('#featureToggle', () => {
 });
 
 const CHANGELOG = [
-  { version: 'v7.6.4', date: '2026-12-13', title: '按节点也能条目编辑 + 封面/说话者修复', current: true, items: [
+  { version: 'v7.6.5', date: '2026-12-13', title: '按节点的条目编辑补齐', current: true, items: [
+    { tag: 'fix', text: '📦 按节点 → 条目：现在可以点选条目（高亮）、拖动调整顺序，插入台词/选项会直接进当前节点并立即刷新' },
+  ]},
+  { version: 'v7.6.4', date: '2026-12-13', title: '按节点也能条目编辑 + 封面/说话者修复', items: [
     { tag: 'add', text: '📦 「按节点」编辑新增 📝 文本 / 📋 条目 切换：可以像条目视图一样逐条编辑这个节点，跳转标签单独改' },
     { tag: 'fix', text: '🎬 有「开始界面（封面）」的作品，播放时一定先显示封面（不再依赖开关）' },
     { tag: 'add', text: '💬 台词面板新增「自定义名字」：不用创建角色也能显示说话者（选旁白时填写）' },
@@ -10595,6 +10627,7 @@ function itemsFromText(text){
 function itemsToScript(items){ return items.map(it => it.lines.join('\n')).join('\n'); }
 function tagLabel(type){ return { say:'台词', cmd:'指令', choice:'选项', label:'标签', comment:'注释' }[type] || '条目'; }
 let nodeItemMode = false;
+let nodeSelectedIdx = -1;
 function setNodeItemMode(on){
   nodeItemMode = !!on;
   const ta = $('#nodeContent'), box = $('#nodeItems');
@@ -10615,9 +10648,12 @@ function renderNodeItems(){
   const wrap = $('#nodeItems'); if (!wrap) return;
   wrap.innerHTML = '';
   const items = itemsFromText(($('#nodeContent') || {}).value || '');
+  if (nodeSelectedIdx >= items.length) nodeSelectedIdx = items.length - 1;
   items.forEach((it, idx) => {
     const row = document.createElement('div');
-    row.className = 'scriptItem';
+    row.className = 'scriptItem' + (idx === nodeSelectedIdx ? ' selected' : '');
+    row.draggable = true;
+    row.dataset.idx = idx;
     const tag = document.createElement('span');
     tag.className = 'siTag ' + it.type;
     tag.textContent = tagLabel(it.type);
@@ -10629,8 +10665,22 @@ function renderNodeItems(){
     editBtn.onclick = e => { e.stopPropagation(); openItemEditLines(items, idx, writeNodeItems, { autoLabels: false }); };
     const delBtn = document.createElement('button');
     delBtn.className = 'siDel del'; delBtn.textContent = '✕';
-    delBtn.onclick = e => { e.stopPropagation(); const list = itemsFromText(($('#nodeContent') || {}).value || ''); list.splice(idx, 1); writeNodeItems(list); };
+    delBtn.onclick = e => { e.stopPropagation(); const list = itemsFromText(($('#nodeContent') || {}).value || ''); list.splice(idx, 1); nodeSelectedIdx = Math.min(idx, list.length - 1); writeNodeItems(list); };
     row.append(tag, text, editBtn, delBtn);
+    row.onclick = () => { nodeSelectedIdx = (nodeSelectedIdx === idx) ? -1 : idx; renderNodeItems(); };
+    row.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', String(idx)); row.classList.add('dragging'); });
+    row.addEventListener('dragend', () => row.classList.remove('dragging'));
+    row.addEventListener('dragover', e => { e.preventDefault(); });
+    row.addEventListener('drop', e => {
+      e.preventDefault();
+      const from = parseInt(e.dataTransfer.getData('text/plain'));
+      if (isNaN(from) || from === idx) return;
+      const list = itemsFromText(($('#nodeContent') || {}).value || '');
+      const [moved] = list.splice(from, 1);
+      list.splice(idx, 0, moved);
+      nodeSelectedIdx = idx;
+      writeNodeItems(list);
+    });
     wrap.appendChild(row);
   });
   if (!items.length) wrap.innerHTML = '<div style="font-size:11px;color:#7a7a8c;padding:8px">这个节点还没有内容</div>';
@@ -10791,7 +10841,7 @@ function saveNodeContent(){
   commitScriptChange([...lines.slice(0, start), ...newContent, ...lines.slice(end + 1)].join('\n'));
   renderNodeEditor();
 }
-$('#nodeSelect').onchange = e => { currentNodeIdx = parseInt(e.target.value) || 0; renderNodeEditor(); if (typeof nodeItemMode !== 'undefined' && nodeItemMode) renderNodeItems(); };
+$('#nodeSelect').onchange = e => { currentNodeIdx = parseInt(e.target.value) || 0; nodeSelectedIdx = -1; renderNodeEditor(); if (typeof nodeItemMode !== 'undefined' && nodeItemMode) renderNodeItems(); };
 $('#nodePrev').onclick = () => { if (currentNodeIdx > 0){ currentNodeIdx--; renderNodeEditor(); } };
 $('#nodeNext').onclick = () => { const n = splitBranches(scriptInput.value).length; if (currentNodeIdx < n - 1){ currentNodeIdx++; renderNodeEditor(); } };
 $('#nodeSave').onclick = saveNodeContent;
